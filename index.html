@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; media-src 'self' blob:; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0d5bb5">
+<meta name="description" content="Limoncito PDV en el celular: vender, consultar precios y existencias, ver el negocio y el almacén. También sin conexión con la PC.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Limoncito">
+<title>Limoncito PDV</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <div class="boot"><img src="logo-256.png" alt=""><div class="spin"></div></div>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<script src="local.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

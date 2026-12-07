@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limoncito PDV — Guía de instalación y uso</title>
+<style>
+  @page { size: Letter; margin: 16mm 15mm 18mm 15mm; }
+  :root { --azul:#0d5bb5; --navy:#0d4f9f; --naranja:#f28a1e; --lima:#a6d82a; --gris:#5b6b80; --fondo:#f4f8fd; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; color: #14233a; line-height: 1.5; margin: 0; }
+  h1 { font-size: 22pt; color: var(--navy); margin: 0 0 4px; }
+  h2 { font-size: 16pt; color: var(--navy); border-bottom: 3px solid var(--lima); padding-bottom: 4px; margin: 0 0 12px; break-after: avoid; }
+  h3 { font-size: 12pt; color: var(--azul); margin: 16px 0 6px; break-after: avoid; }
+  p { margin: 6px 0; }
+  ul, ol { margin: 6px 0 6px 0; padding-left: 22px; }
+  li { margin: 3px 0; }
+  .sec { break-before: page; }
+  .portada { height: 245mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+             background: linear-gradient(160deg, #0d4f9f 0%, #0d5bb5 55%, #2b8be0 100%); color: #fff; border-radius: 14px; }
+  .portada img { width: 170px; background: #fff; border-radius: 50%; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .portada h1 { color: #fff; font-size: 34pt; margin-top: 26px; }
+  .portada .sub { font-size: 15pt; opacity: .95; }
+  .portada .linea { width: 120px; height: 5px; background: var(--lima); border-radius: 3px; margin: 22px auto; }
+  .portada .autor { font-size: 13pt; margin-top: 30px; }
+  .portada .meta { font-size: 10pt; opacity: .85; margin-top: 8px; }
+  .caja { background: var(--fondo); border-left: 4px solid var(--azul); border-radius: 8px; padding: 9px 13px; margin: 10px 0; break-inside: avoid; }
+  .aviso { background: #fff5e9; border-left-color: var(--naranja); }
+  .ok { background: #f3fae4; border-left-color: #7fb800; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; break-inside: auto; }
+  th { background: var(--azul); color: #fff; text-align: left; padding: 6px 8px; font-size: 9.5pt; }
+  td { padding: 5px 8px; border-bottom: 1px solid #e3ebf5; vertical-align: top; font-size: 9.5pt; }
+  tr { break-inside: avoid; }
+  tr:nth-child(even) td { background: #f8fbfe; }
+  kbd { background: #fff; border: 1px solid #b9c8dc; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-family: "Segoe UI"; font-size: 9pt; white-space: nowrap; }
+  code { background: #eef3f9; border-radius: 4px; padding: 0 4px; font-family: Consolas, monospace; font-size: 9pt; }
+  figure { margin: 10px 0; text-align: center; break-inside: avoid; }
+  figure img { max-width: 100%; border: 1px solid #cfdbe9; border-radius: 8px; box-shadow: 0 3px 10px rgba(13,79,159,.12); }
+  figure.med img { max-width: 72%; }
+  figcaption { font-size: 8.5pt; color: var(--gris); margin-top: 4px; }
+  .pasos { counter-reset: p; list-style: none; padding-left: 0; }
+  .pasos > li { counter-increment: p; position: relative; padding-left: 34px; margin: 8px 0; }
+  .pasos > li::before { content: counter(p); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%;
+                        background: var(--naranja); color: #fff; font-weight: 700; text-align: center; line-height: 24px; font-size: 10pt; }
+  .indice { columns: 2; column-gap: 30px; }
+  .indice li { break-inside: avoid; }
+  .tec td:first-child { font-weight: 600; width: 30%; }
+  .pie { color: var(--gris); font-size: 9pt; text-align: center; margin-top: 24px; }
+  .indice a { color: inherit; text-decoration: none; }
+  .arriba { display: none; }
+  /* en el celular (la app lo muestra en Menú ☰ › Manual de uso); no cambia el PDF */
+  @media screen and (max-width: 760px) {
+    .arriba { display: block; position: fixed; right: 14px; bottom: 16px; padding: 9px 14px; border-radius: 22px; border: 0;
+              background: var(--azul); color: #fff; font: 600 14px "Segoe UI", Arial, sans-serif; box-shadow: 0 6px 16px rgba(13,79,159,.3); }
+    .indice a { color: var(--azul); }
+    body { font-size: 15px; padding: 14px 14px 40px; }
+    .portada { height: auto; padding: 44px 16px; }
+    .portada img { width: 120px; }
+    .portada h1 { font-size: 30px; margin-top: 18px; }
+    .portada .sub { font-size: 16px; }
+    .sec { margin-top: 30px; }
+    .indice { columns: 1; }
+    h2 { font-size: 21px; } h3 { font-size: 17px; }
+    th, td { font-size: 13.5px; }
+    table { display: block; overflow-x: auto; }
+    code, kbd { font-size: 12.5px; }
+    figcaption { font-size: 12.5px; }
+    figure img, figure.med img { max-width: 100% !important; }
+    div[style*="display:flex"] { flex-wrap: wrap; row-gap: 14px; }
+    div[style*="display:flex"] > figure { width: 46% !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ PORTADA ============ -->
+<div class="portada">
+  <img src="manual-logo.png" alt="Logo">
+  <h1>Limoncito PDV</h1>
+  <div class="sub">Punto de venta para Ferretería El Limoncito SRL</div>
+  <div class="linea"></div>
+  <div class="sub" style="font-size:18pt;font-weight:700">Guía de instalación y uso</div>
+  <div class="autor">Autor: <b>Juan Francisco Cruz Almonte</b></div>
+  <div class="meta">Versión 1.0 · Diciembre de 2026 · Windows 10 y 11</div>
+</div>
+
+<!-- ============ ÍNDICE ============ -->
+<div class="sec">
+<h2>Contenido</h2>
+<ol class="indice">
+  <li>Qué es Limoncito PDV</li>
+  <li>Requisitos</li>
+  <li>Instalar en esta computadora</li>
+  <li>Instalar en otras computadoras</li>
+  <li>Pasar los datos a otra computadora</li>
+  <li>Actualizar y desinstalar</li>
+  <li>Primeros pasos (configuración inicial)</li>
+  <li>Vender</li>
+  <li>Cobrar</li>
+  <li>Mercancía por entregar</li>
+  <li>Devoluciones y cancelaciones</li>
+  <li>Corte de caja</li>
+  <li>Clientes, cotizaciones y WhatsApp</li>
+  <li>Productos, inventario y etiquetas</li>
+  <li>Compras a proveedores</li>
+  <li>Reportes e indicadores</li>
+  <li>Contabilidad y DGII</li>
+  <li>Personal y nómina</li>
+  <li>Usuarios y permisos</li>
+  <li>App del celular</li>
+  <li>Respaldos y cuidado de los datos</li>
+  <li>Problemas comunes</li>
+  <li>Teclas rápidas</li>
+  <li>Tecnologías utilizadas</li>
+  <li>Autor</li>
+</ol>
+
+<h3>1. Qué es Limoncito PDV</h3>
+<p>Limoncito PDV es el punto de venta de escritorio de <b>Ferretería El Limoncito SRL</b>. Funciona sin internet, en una computadora con Windows, y reúne en un solo programa:</p>
+<ul>
+  <li><b>Ventas</b> con lector de código de barras, varios tickets abiertos a la vez, precio de mayoreo, descuentos sin vender por debajo del costo, pago mixto y cajón de dinero.</li>
+  <li><b>Clientes</b> con crédito, abonos, estados de cuenta, cotizaciones, pedidos, seguimiento (CRM) y mensajes por WhatsApp.</li>
+  <li><b>Productos e inventario</b> con unidades de medida de la DGII, costo promedio, etiquetas con código de barras y precios en lote.</li>
+  <li><b>Compras</b>: proveedores, órdenes de compra, pedido frecuente, comparación de precios y cuentas por pagar.</li>
+  <li><b>Corte de caja</b>, <b>reportes</b>, <b>indicadores (KPIs)</b> y <b>contabilidad</b> con estados financieros NIIF para las PYMES.</li>
+  <li><b>DGII</b>: Excel para el Facturador Gratuito (e-CF), formatos 606 y 607 y resumen del IT-1.</li>
+  <li><b>Personal</b>: empleados, nómina, salario de Navidad, vacaciones, preaviso y liquidación.</li>
+  <li><b>App del celular</b>: vender, consultar precios, ver el negocio y el almacén desde el celular, con los mismos datos.</li>
+</ul>
+<figure><img src="manual-ventas.png" style="max-width:44%"><figcaption>Pantalla de ventas: menú de módulos arriba, teclas rápidas y el total grande abajo.</figcaption></figure>
+</div>
+
+<!-- ============ INSTALACIÓN ============ -->
+<div class="sec">
+<h2>2. Requisitos</h2>
+<table>
+  <tr><th>Elemento</th><th>Mínimo</th><th>Recomendado</th></tr>
+  <tr><td>Sistema</td><td>Windows 10 de 64 bits</td><td>Windows 10 u 11 de 64 bits, actualizado</td></tr>
+  <tr><td>Memoria</td><td>4 GB de RAM</td><td>8 GB de RAM</td></tr>
+  <tr><td>Espacio en disco</td><td>400 MB libres</td><td>1 GB libre (para crecer con los datos y los respaldos)</td></tr>
+  <tr><td>Pantalla</td><td>1366 × 768</td><td>1920 × 1080</td></tr>
+  <tr><td>Impresora de tickets</td><td colspan="2">Opcional. Térmica de 58 u 80 mm instalada en Windows (también imprime en cualquier impresora normal).</td></tr>
+  <tr><td>Lector de código de barras</td><td colspan="2">Opcional. Cualquier lector USB que funcione como teclado.</td></tr>
+  <tr><td>Cajón de dinero</td><td colspan="2">Opcional. Conectado con su cable al puerto «DK» de la impresora de tickets.</td></tr>
+  <tr><td>Internet</td><td colspan="2">No hace falta para vender. Solo para WhatsApp, el portal de la DGII, los respaldos en la nube y usar el celular desde fuera del local.</td></tr>
+  <tr><td>Celular (opcional)</td><td colspan="2">Android con Chrome o iPhone con Safari. Para usarlo desde fuera del local y con la cámara: Tailscale (gratis) en la PC y en el celular.</td></tr>
+</table>
+<p>No hay que instalar Python ni ningún otro programa: el instalador trae todo lo necesario.</p>
+
+<h2 style="margin-top:22px">3. Instalar en esta computadora</h2>
+<p>El instalador está en la carpeta del programa:</p>
+<div class="caja"><code>Video 3D\limoncito_pdv\instalador\Instalar Limoncito PDV.exe</code> (unos 35 MB)</div>
+<ol class="pasos">
+  <li>Haga doble clic en <b>Instalar Limoncito PDV.exe</b>.</li>
+  <li>Si Windows muestra <i>«Windows protegió su PC»</i>, pulse <b>Más información</b> y luego <b>Ejecutar de todas formas</b>. Sale porque el programa es propio y no está firmado por una empresa de certificados; es normal.</li>
+  <li>Elija el idioma (Español) y pulse <b>Siguiente</b>. No pide contraseña de administrador: se instala para el usuario de Windows que lo está instalando.</li>
+  <li>Deje marcada la casilla <b>Crear un ícono en el escritorio</b> y pulse <b>Instalar</b>.</li>
+  <li>Al terminar, deje marcada <b>Abrir Limoncito PDV ahora</b> y pulse <b>Finalizar</b>.</li>
+</ol>
+<div class="caja ok"><b>¿Dónde queda?</b> El programa se instala en <code>C:\Users\<i>usuario</i>\AppData\Local\Programs\Limoncito PDV</code> y los datos (ventas, productos, clientes…) en <code>C:\Users\<i>usuario</i>\AppData\Local\Ferreteria El Limoncito PDV\datos</code>. Los datos <b>no se borran</b> al actualizar ni al desinstalar el programa.</div>
+<p>Los PDF y Excel que saque el programa se guardan en <code>Documentos\Ferreteria El Limoncito PDV</code>.</p>
+</div>
+
+<div class="sec">
+<h2>4. Instalar en otras computadoras</h2>
+<ol class="pasos">
+  <li>Copie el archivo <b>Instalar Limoncito PDV.exe</b> a una memoria USB, a Google Drive, OneDrive o envíelo por WhatsApp o correo a la otra computadora.</li>
+  <li>En la otra computadora, haga doble clic en el instalador y siga los mismos pasos de la sección 3.</li>
+  <li>La primera vez el programa abre <b>vacío</b>. Para tener los mismos productos, clientes y ventas, pase los datos como se explica en la sección 5.</li>
+  <li>Instale en esa computadora la impresora de tickets (con el programa del fabricante) y elíjala en <b>Configuración › Ticket e impresora</b>.</li>
+</ol>
+<div class="caja aviso"><b>Importante:</b> cada computadora guarda sus propios datos. Si instala el programa en dos cajas, cada una lleva sus ventas e inventario por separado: no se sincronizan solas. Para trabajar en varias cajas con los mismos datos hará falta la función de varias cajas en red, que se puede agregar más adelante.</div>
+
+<h3>Versión portátil (sin instalar)</h3>
+<p>También se puede copiar la carpeta completa <code>limoncito_pdv\dist\Limoncito PDV</code> a otra computadora o a una USB y abrir <b>Limoncito PDV.exe</b>. En esa versión los datos quedan en la carpeta <code>datos</code> que está al lado del programa. Copie siempre la carpeta completa, no solo el .exe.</p>
+
+<h2 style="margin-top:22px">5. Pasar los datos a otra computadora</h2>
+<ol class="pasos">
+  <li>En la computadora de origen: <b>Configuración › Respaldos › Guardar copia en archivo (.json)</b>. Guárdelo en una USB (o en Drive/OneDrive).</li>
+  <li>En la computadora nueva, con el programa ya instalado: <b>Configuración › Respaldos › Cargar copia desde archivo</b> y elija ese archivo.</li>
+  <li>El programa pregunta antes de reemplazar y guarda una copia interna de lo que había. Al terminar tiene los mismos productos, clientes, ventas, usuarios y configuración.</li>
+</ol>
+<p>Los usuarios y contraseñas también pasan con el respaldo: entre con el mismo usuario de siempre.</p>
+
+<h2 style="margin-top:22px">6. Actualizar y desinstalar</h2>
+<ul>
+  <li><b>Actualizar:</b> cierre Limoncito PDV y ejecute el instalador nuevo encima del anterior. Los datos se quedan como estaban. Antes, por precaución, haga un respaldo.</li>
+  <li><b>Desinstalar:</b> Configuración de Windows › Aplicaciones › <b>Limoncito PDV — Punto de venta</b> › Desinstalar. Los datos se conservan en la carpeta del usuario por si lo vuelve a instalar.</li>
+</ul>
+</div>
+
+<!-- ============ PRIMEROS PASOS ============ -->
+<div class="sec">
+<h2>7. Primeros pasos (configuración inicial)</h2>
+<p>Abra <b>Configuración</b> (último botón del menú). Cada parte tiene su pestaña:</p>
+<table>
+  <tr><th>Pestaña</th><th>Qué configurar</th></tr>
+  <tr><td>Empresa</td><td>Nombre, RNC, dirección, teléfono y correo (salen en el ticket y en los PDF). Abrir en pantalla completa, bloqueo de pantalla después de unos minutos sin uso y el <b>costo del inventario</b>: promedio ponderado (recomendado) o último costo.</td></tr>
+  <tr><td>Ticket e impresora</td><td>Papel de 58 u 80 mm, impresora de tickets, tamaño de letra y del logo, copias, qué datos salen en el ticket, mensajes al pie y <b>cajón de dinero</b> (abrir al cobrar en efectivo, pin 2 o 5, «Probar cajón»). Tiene vista previa al momento.</td></tr>
+  <tr><td>Departamentos</td><td>Grupos de productos (Plomería, Electricidad, Pinturas…).</td></tr>
+  <tr><td>Usuarios y permisos</td><td>Crear los usuarios del negocio. El primero será Administrador (ver sección 19).</td></tr>
+  <tr><td>Actividad</td><td>Quién hizo qué y cuándo.</td></tr>
+  <tr><td>Respaldos</td><td>Respaldo automático al salir (elija una USB, OneDrive o Google Drive), respaldar ahora y cargar un respaldo.</td></tr>
+  <tr><td>Lector de código de barras</td><td>Prueba en vivo del lector, con qué termina cada código, escanear desde cualquier pantalla y etiquetas de balanza.</td></tr>
+  <tr><td>Traer del POS anterior</td><td>Importa datos de la aplicación anterior de la ferretería o de un respaldo .json.</td></tr>
+</table>
+<figure class="med"><img src="manual-config_ticket.png"><figcaption>Configuración del ticket, la impresora y el cajón de dinero.</figcaption></figure>
+<div class="caja"><b>Orden sugerido:</b> 1) datos de la empresa, 2) impresora y ticket, 3) departamentos, 4) productos (o importarlos desde Excel), 5) usuarios, 6) respaldo automático.</div>
+</div>
+
+<!-- ============ VENDER ============ -->
+<div class="sec">
+<h2>8. Vender</h2>
+<ol class="pasos">
+  <li>En <b>F1 Ventas</b>, escanee el código o escríbalo y pulse <kbd>Enter</kbd>. Para varias unidades: <code>3*CÓDIGO</code>.</li>
+  <li>Al escribir parte del nombre (por ejemplo <i>tubo pvc</i>) salen debajo los productos más parecidos, aunque falten tildes o haya un error pequeño. Elija con <kbd>↑</kbd> <kbd>↓</kbd> y <kbd>Enter</kbd>. <kbd>F10</kbd> abre la búsqueda completa.</li>
+  <li>Las teclas <kbd>+</kbd> y <kbd>−</kbd> cambian la cantidad del artículo elegido. Al elegir un artículo sale a la derecha su panel: cantidad, precio y descuento. El precio <b>nunca baja del costo</b>.</li>
+  <li><kbd>F11</kbd> pone el precio de mayoreo; <kbd>Ctrl</kbd>+<kbd>D</kbd> cambia el precio del artículo; <b>Desc. a todo</b> aplica un % a todo el ticket.</li>
+  <li><kbd>F6</kbd> abre otro ticket para atender a otro cliente sin perder el primero.</li>
+  <li><kbd>INS</kbd> agrega un artículo «varios» que no está en el catálogo. Los productos a granel (clavos, alambre…) piden la cantidad o el monto («dame 100 pesos de clavos»).</li>
+  <li><kbd>F12</kbd> cobra.</li>
+</ol>
+<p>Otras teclas: <kbd>F7</kbd>/<kbd>F8</kbd> entradas y salidas de efectivo, <kbd>F9</kbd> verificador de precios, <kbd>DEL</kbd> borrar artículo, <kbd>Ctrl</kbd>+<kbd>R</kbd> devoluciones, botón <b>Abrir cajón</b>.</p>
+
+<h2 style="margin-top:22px">9. Cobrar</h2>
+<figure><img src="manual-cobro.png" style="max-width:52%"><figcaption>Ventana de cobro con pago mixto: parte en efectivo, parte con tarjeta y parte a crédito.</figcaption></figure>
+<table>
+  <tr><th>Tecla</th><th>Forma de pago</th><th>Cómo funciona</th></tr>
+  <tr><td><kbd>F1</kbd></td><td>Efectivo</td><td>Escriba con cuánto pagó: calcula el cambio. Si está activado, abre el cajón.</td></tr>
+  <tr><td><kbd>F2</kbd></td><td>Tarjeta</td><td>No entra a la caja; se cuenta aparte en el corte.</td></tr>
+  <tr><td><kbd>F3</kbd></td><td>Transferencia</td><td>Igual que tarjeta.</td></tr>
+  <tr><td><kbd>F4</kbd></td><td>Crédito</td><td>Pide el cliente; revisa su límite de crédito y permite un abono inicial.</td></tr>
+  <tr><td><kbd>F5</kbd></td><td>Mixto</td><td>Varias formas en una misma venta. El cambio sale solo del efectivo; cada parte cuenta en su forma en el corte, reportes, contabilidad y 607.</td></tr>
+</table>
+<p>También se elige el <b>comprobante fiscal</b>: Consumo (E32), Crédito fiscal (E31, pide RNC o cédula), Régimen especial (E44) o Gubernamental (E45). Al elegir un cliente con RNC se llena solo.</p>
+<p>Marque <b>«Queda mercancía por entregar»</b> si el cliente no se lleva todo ahora (sección 10).</p>
+</div>
+
+<div class="sec">
+<h2>10. Mercancía por entregar</h2>
+<p>Para lo que el cliente pagó pero se entrega después o en la obra.</p>
+<ol class="pasos">
+  <li>Al cobrar, marque <b>«🚚 Queda mercancía por entregar»</b>. Escriba lo que se lleva ahora, la dirección u obra, la fecha de entrega y una nota.</li>
+  <li>Sale el <b>comprobante de mercancía por entregar</b>: con él el cliente retira o recibe lo suyo.</li>
+  <li>En <b>F1 Ventas › Por entregar</b> está la lista: Pendiente, Parcial, Atrasada o Entregada, cuántas son para hoy y cuántas están atrasadas.</li>
+  <li>Elija la venta y pulse <b>🚚 Entregar</b>: escriba lo que se entrega (todo o una parte). Se imprime el <b>conduce CE-00001</b> con lo entregado, lo que falta y la firma de quien recibe.</li>
+  <li>La pestaña <b>Por producto</b> muestra lo vendido que sigue en el almacén y hay que apartar.</li>
+</ol>
+<figure><img src="manual-entregas.png"><figcaption>Mercancía por entregar.</figcaption></figure>
+
+<h2 style="margin-top:18px">11. Devoluciones y cancelaciones</h2>
+<p><kbd>Ctrl</kbd>+<kbd>R</kbd> en Ventas (o desde Reportes). Busque la venta por número, cliente o producto.</p>
+<ul>
+  <li><b>Devolver artículos:</b> se crea el comprobante <b>D-00001</b>, la mercancía vuelve al inventario y el dinero sale por la misma forma en que se pagó (efectivo: se resta en el corte; crédito: baja la deuda del cliente; mixto: en la misma proporción).</li>
+  <li><b>Cancelar la venta completa:</b> todo vuelve al inventario.</li>
+  <li>Si la venta ya tenía e-NCF, hay que emitir la nota de crédito (E34) en el Facturador de la DGII.</li>
+</ul>
+
+<h2 style="margin-top:18px">12. Corte de caja</h2>
+<p><kbd>F5</kbd> Corte muestra lo vendido por forma de pago y por departamento, los abonos, entradas y salidas, el dinero que debe haber en caja y el conteo por billetes con sobrante o faltante. Puede ver el turno actual o un día, de todos los usuarios o de uno. <b>Imprimir este cuadre</b> no cierra nada; <b>Hacer el corte</b> cierra el turno y deja el fondo para el siguiente.</p>
+<figure><img src="manual-corte.png" style="max-width:62%"><figcaption>Corte de caja.</figcaption></figure>
+</div>
+
+<div class="sec">
+<h2>13. Clientes, cotizaciones y WhatsApp</h2>
+<ul>
+  <li><b>F2 Clientes:</b> nombre, RNC o cédula, teléfono, dirección, límite de crédito. <b>Abonar</b> (con comprobante), <b>Estado de cuenta</b> en PDF y <b>💬 Recordar cobro</b> por WhatsApp.</li>
+  <li><b>Seguimiento (CRM):</b> segmentos (VIP, Frecuente, Nuevo, En riesgo, Inactivo), historial y llamadas, visitas o mensajes pendientes.</li>
+  <li><b>Cotizaciones:</b> presupuesto en hoja carta con el logo; <b>Pasar a caja</b> para cobrarla.</li>
+  <li><b>Pedidos de clientes:</b> apartar, marcar listo y entregar y cobrar.</li>
+</ul>
+<h3>Enviar por WhatsApp</h3>
+<p>En la vista previa del ticket, de la cotización y del estado de cuenta está el botón <b>💬 WhatsApp</b>:</p>
+<ol class="pasos">
+  <li>Revise el número (809, 829 u 849 + 7 dígitos) y el mensaje.</li>
+  <li>Pulse <b>Abrir WhatsApp</b>: el PDF se guarda y queda <b>copiado</b>, y se abre el chat del cliente con el mensaje escrito.</li>
+  <li>En el chat pulse <kbd>Ctrl</kbd>+<kbd>V</kbd> para adjuntar el PDF y luego <b>Enviar</b>. Nada se envía solo.</li>
+</ol>
+<figure class="med"><img src="manual-whatsapp.png" style="max-width:44%"><figcaption>Enviar un ticket por WhatsApp.</figcaption></figure>
+
+<h2 style="margin-top:18px">14. Productos, inventario y etiquetas</h2>
+<ul>
+  <li><b>F3 Productos:</b> código (el botón ✨ crea un código interno), departamento, proveedor habitual, costo, % de ganancia, precio, mayoreo, ITBIS (18 %, 16 %, 0 %, exento), unidad de medida DGII, bien o servicio e inventario. Importar y exportar en Excel.</li>
+  <li><b>％ Precios en lote:</b> subir o bajar un % por departamento, proveedor o búsqueda, con vista previa y deshacer.</li>
+  <li><b>🏷 Etiquetas:</b> con código de barras, nombre y precio, en hoja carta o rollo.</li>
+  <li><b>F4 Inventario:</b> agregar mercancía (muestra el costo promedio que quedará), ajustes por conteo, productos bajos, reporte de valor y movimientos.</li>
+</ul>
+</div>
+
+<div class="sec">
+<h2>15. Compras a proveedores</h2>
+<ul>
+  <li><b>Proveedores:</b> ficha, días de crédito, evaluación (calidad, precio, servicio) y desempeño de entregas.</li>
+  <li><b>Órdenes de compra:</b> crear, enviar e imprimir; <b>Recibir mercancía</b> sube el inventario, actualiza el costo y crea la factura por pagar.</li>
+  <li><b>✨ Pedido sugerido:</b> qué comprar y a qué proveedor según lo que se vende.</li>
+  <li><b>⟲ Pedido frecuente:</b> dentro de la orden, precarga lo que se le pide seguido a ese proveedor con la última cantidad y el último costo.</li>
+  <li><b>¿Subió o bajó el precio?</b> Las columnas <b>Antes</b> y <b>Cambio</b> comparan cada costo con la última compra a ese proveedor: <span style="color:#b3261e">▲ subió</span>, <span style="color:#1e7a3c">▼ bajó</span> o = igual, y el total de diferencia. Al pasar el ratón dice quién lo vendió más barato. Para comparar una <b>cotización de un proveedor</b>, regístrela como orden en borrador con sus precios.</li>
+  <li><b>Cuentas por pagar:</b> facturas de proveedores con NCF e ITBIS, pagos parciales y antigüedad de saldos.</li>
+</ul>
+<figure><img src="manual-orden_compra.png" style="max-width:85%"><figcaption>Orden de compra con la comparación de precios contra la compra anterior.</figcaption></figure>
+
+<h2 style="margin-top:18px">16. Reportes e indicadores</h2>
+<ul>
+  <li><b>Reportes:</b> ventas por periodo, reimpresión, ganancias por día, departamento y producto, y Excel con gráficos.</li>
+  <li><b>KPIs:</b> 16 indicadores comparados con el periodo anterior, razones financieras con semáforo y análisis del inventario (ABC, sin movimiento, agotados, sobre-stock).</li>
+  <li><b>📄 Ver completo / PDF</b> (arriba a la derecha): convierte la pantalla abierta en un PDF.</li>
+</ul>
+</div>
+
+<div class="sec">
+<h2>17. Contabilidad y DGII</h2>
+<ul>
+  <li><b>Catálogo de cuentas</b> de la República Dominicana (NIIF para las PYMES), con el tipo 606 de cada gasto.</li>
+  <li><b>Gastos</b> con proveedor, RNC, NCF e ITBIS; <b>libro diario automático</b> (cada venta, compra, gasto, abono y nómina hace su asiento) y <b>balanza de comprobación</b>.</li>
+  <li><b>Estados financieros:</b> situación financiera, resultados, cambios en el patrimonio, flujos de efectivo, notas y firmas, en PDF. <b>⚙ Datos fiscales</b>: capital, ISR, reserva legal y firmas.</li>
+  <li><b>🧾 DGII 606 · 607 · IT-1:</b> elija el mes y vea el ITBIS cobrado, el adelantado y lo que toca pagar, con avisos. <b>📥 Excel</b> trae las hojas 607 y 606 en el orden de la herramienta de la DGII para copiar y pegar.</li>
+  <li><b>Facturador DGII:</b> Excel para la extensión «e-CF desde Excel» del Facturador Gratuito; después se importan los e-NCF emitidos.</li>
+</ul>
+<figure><img src="manual-dgii.png" style="max-width:85%"><figcaption>Resumen del IT-1 y formatos 606 y 607.</figcaption></figure>
+<div class="caja aviso">El programa prepara los datos; cada comprobante se emite en el portal de la DGII y los formatos los revisa su contador antes de enviarlos.</div>
+
+<h2 style="margin-top:18px">18. Personal y nómina</h2>
+<p>Empleados, nómina con horas extras, AFP y ARS, volantes de pago, costo de la TSS e INFOTEP, pago (con su asiento contable), salario de Navidad y documentos laborales: preaviso, vacaciones, carta de trabajo y liquidación.</p>
+</div>
+
+<div class="sec">
+<h2>19. Usuarios y permisos</h2>
+<ul>
+  <li>Mientras no haya usuarios, el programa abre directo. El <b>primer usuario</b> que cree será Administrador y desde entonces pide usuario y contraseña.</li>
+  <li>Roles: <b>Administrador</b> (todo), <b>Supervisor</b>, <b>Cajero</b> o <b>Personalizado</b> (se marcan las pantallas y acciones: cambiar precios, descuentos, caja, cancelar, devolver, ver costos).</li>
+  <li>Las contraseñas se guardan cifradas. Tras 5 intentos fallidos espera 30 segundos.</li>
+  <li><kbd>Ctrl</kbd>+<kbd>L</kbd> bloquea la pantalla. El botón con su nombre (arriba a la derecha) cambia la contraseña o el usuario.</li>
+</ul>
+</div>
+
+<div class="sec">
+<h2>20. App del celular</h2>
+<p>Con la app del celular se vende y se cobra, se consultan precios y existencias, se ve cómo va el negocio y se trabaja el almacén (entregas, compras que llegan y conteos) desde el celular, <b>con los mismos datos de la PC de la caja</b>. No hay que instalar nada de la tienda de aplicaciones: es una <b>app web instalable</b> publicada en GitHub. Este manual también está dentro de la app: <b>Menú ☰ › Manual de uso</b> (o en la pantalla de entrar), y se puede leer sin conexión.</p>
+<div class="caja"><b>Importante:</b> con el programa <b>abierto en la PC de la caja</b> el celular trabaja en vivo; si no hay conexión, sigue vendiendo con su copia (vea «Sin conexión» más abajo). Cada persona entra con <b>su usuario y contraseña</b> (los mismos de la PC). El celular solo muestra lo que permiten sus permisos: un cajero vende y entrega, pero no ve costos ni reportes.</div>
+<div style="display:flex;gap:3%;justify-content:center;margin:10px 0">
+  <figure style="width:22%;margin:0"><img src="manual-cel_inicio.jpg" style="width:100%;border-radius:10px;border:1px solid #d5dce5"><figcaption>Inicio: ventas del día y alertas</figcaption></figure>
+  <figure style="width:22%;margin:0"><img src="manual-cel_vender.jpg" style="width:100%;border-radius:10px;border:1px solid #d5dce5"><figcaption>Vender: buscar o escanear</figcaption></figure>
+  <figure style="width:22%;margin:0"><img src="manual-cel_cobrar.jpg" style="width:100%;border-radius:10px;border:1px solid #d5dce5"><figcaption>Cobrar con cambio y pago mixto</figcaption></figure>
+  <figure style="width:22%;margin:0"><img src="manual-cel_almacen.jpg" style="width:100%;border-radius:10px;border:1px solid #d5dce5"><figcaption>Almacén: entregas y compras</figcaption></figure>
+</div>
+<p>La app del celular vive en <b>GitHub Pages</b>: abre en cualquier lugar, aunque no haya Wi-Fi del local ni conexión con la PC. La PC solo abre un <b>puente</b> para que la app use sus datos en vivo, y <b>Tailscale</b> lleva ese puente al celular por internet, con HTTPS.</p>
+<h3>Ponerla en GitHub (una sola vez)</h3>
+<ol>
+  <li>En la carpeta del programa ejecute <code>python publicar_github.py</code>: arma la carpeta <code>github_pages</code> (solo el programa, ningún dato).</li>
+  <li>Súbala a un repositorio de GitHub (por ejemplo <code>limoncito-movil</code>) y active <i>Settings › Pages</i>. La dirección queda como <code>https://&lt;usuario&gt;.github.io/limoncito-movil/</code>.</li>
+</ol>
+<h3>Encender el puente (una sola vez, en la PC)</h3>
+<ol>
+  <li>Cree los usuarios con contraseña en Configuración › Usuarios y permisos (sin usuarios el celular no entra).</li>
+  <li>Abra Configuración › <b>📱 Celular</b>, escriba la <b>Dirección de la app en GitHub</b>, pulse <b>💾 Guardar</b> y luego <b>▶ Encender ahora</b>. Queda encendido cada vez que abra el programa.</li>
+  <li>Instale <b>Tailscale</b> en la PC (botón «Descargar Tailscale») y entre con su cuenta (Google o Microsoft). Instale Tailscale en cada celular desde Play Store o App Store con <b>la misma cuenta</b>.</li>
+  <li>En la PC pulse <b>🌎 Activar acceso desde fuera</b>; la primera vez se abre la página de Tailscale para activar HTTPS: pulse «Enable» y vuelva a pulsar el botón. Aparece un <b>código QR</b> que abre la app de GitHub ya unida a esta PC.</li>
+</ol>
+<h3>En el celular</h3>
+<ol>
+  <li>Con Tailscale encendido, escanee el código QR con la cámara y ábralo en <b>Chrome</b> (Android) o Safari (iPhone). La app guarda sola la dirección de la PC.</li>
+  <li>Entre con su usuario y contraseña.</li>
+  <li>Instálela: menú <b>⋮</b> › <b>Instalar app</b> (iPhone: Compartir › Agregar a inicio). Queda con el ícono de la ferretería.</li>
+</ol>
+<table>
+  <tr><th>Pantalla</th><th>Qué hace</th></tr>
+  <tr><td>Inicio</td><td>Ventas de hoy contra ayer, tickets, ticket promedio y ganancia; últimos 7 días; cómo pagaron; lo más vendido; por cobrar, existencia baja, por entregar y compras por recibir; últimas ventas.</td></tr>
+  <tr><td>Vender</td><td>Busca por nombre o escanea con la cámara (varios seguidos). Ticket con cantidades, precio por mayor, cliente y cambio de precio (con permiso, nunca bajo el costo). <b>Cobrar</b> en efectivo (con cambio), tarjeta, transferencia, crédito o mixto, comprobante con RNC y mercancía por entregar. Después: <b>compartir el ticket en PDF</b>, WhatsApp o imprimirlo en la caja. <b>A la caja</b> deja el pedido abierto en la PC para que el cajero lo cobre.</td></tr>
+  <tr><td>Precios</td><td>Precio, por mayor, existencia, mínimo, lo apartado por entregar, lo disponible, vendido en 30 días y últimos movimientos. Con permiso de inventario, <b>Contar</b> deja la existencia en lo contado.</td></tr>
+  <tr><td>Almacén</td><td><b>Por entregar</b> (por venta o por producto) y registrar el conduce; <b>Recibir</b> órdenes de compra enviadas (entra al inventario); productos en el <b>mínimo</b>.</td></tr>
+  <tr><td>Más</td><td>Ventas de cualquier día con su detalle, clientes que deben (con recordatorio por WhatsApp), datos del celular, instalar la app, <b>manual de uso</b> y cerrar sesión.</td></tr>
+  <tr><td>Menú ☰</td><td>El botón de arriba a la izquierda (o deslizar desde el borde izquierdo) abre el menú lateral con todos los módulos que su usuario puede usar. Se cierra con la X, tocando fuera o con Atrás.</td></tr>
+</table>
+<h3>Sin conexión con la PC</h3>
+<p>El celular guarda una <b>copia</b> de los productos, clientes y ventas recientes. Si la PC no responde (se fue el internet, la PC está apagada), la app lo dice en una <b>franja naranja</b> y sigue <b>vendiendo y cobrando</b>, consultando precios y clientes. Cada venta lleva el número del celular (por ejemplo <code>MKCR-00001</code>). Al volver la conexión, las ventas <b>se mandan solas</b> a la PC: se agrega solo lo nuevo, <b>nunca se duplica</b>, y cada una recibe su número de ticket normal. Sin red: en el celular, <b>Datos del celular › Exportar ventas</b>, y en la PC, <b>Configuración › Celular › Importar archivo del celular</b>. El celular también puede <b>cargar un respaldo .json de la PC</b>. Sin conexión no se puede mandar a la caja, imprimir, hacer el PDF, entregar, recibir compras ni contar.</p>
+<div class="caja"><b>Seguridad:</b> las sesiones del celular duran 30 días; cambiar la contraseña de un usuario o desactivarlo cierra sus sesiones. Si pierde un celular, use «Cerrar todas las sesiones» en Configuración › Celular. Todo lo que se hace desde el celular queda en Actividad con el nombre de quien lo hizo.</div>
+</div>
+
+<div class="sec">
+<h2>21. Respaldos y cuidado de los datos</h2>
+<ul>
+  <li>Cada cambio se guarda al momento. El programa hace copias internas al salir y cada 10 minutos.</li>
+  <li><b>Respaldo automático al salir:</b> en Configuración › Respaldos elija una carpeta fuera de la computadora (USB, OneDrive o Google Drive). Guarda las últimas 30 copias.</li>
+  <li>Haga al menos un respaldo semanal en otro lugar: si la computadora se daña o se la roban, con ese archivo recupera todo en otra (sección 5).</li>
+</ul>
+
+<h2 style="margin-top:18px">22. Problemas comunes</h2>
+<table>
+  <tr><th>Problema</th><th>Solución</th></tr>
+  <tr><td>Windows no deja abrir el instalador</td><td>«Más información» › «Ejecutar de todas formas». Si el antivirus lo bloquea, permita el archivo.</td></tr>
+  <tr><td>El ticket no sale</td><td>Revise que la impresora esté encendida y elegida en Configuración › Ticket e impresora; pruebe «Imprimir ticket de prueba».</td></tr>
+  <tr><td>El cajón no abre</td><td>Revise el cable al puerto DK de la impresora, cambie a «Pin 5» y use «Probar cajón».</td></tr>
+  <tr><td>El lector no agrega productos</td><td>Configuración › Lector: haga la prueba en vivo y revise con qué termina cada código.</td></tr>
+  <tr><td>No se pudo guardar el Excel</td><td>Ese archivo está abierto en Excel: ciérrelo y vuelva a intentar.</td></tr>
+  <tr><td>El celular dice «Sin conexión con la PC»</td><td>Puede seguir vendiendo: las ventas se mandan solas después. Para conectar, el programa tiene que estar abierto en la caja con el puente encendido (Configuración › Celular) y Tailscale encendido en el celular y en la PC.</td></tr>
+  <tr><td>La cámara del celular no abre</td><td>Abra la app desde su dirección https://…github.io en Chrome y permita la cámara.</td></tr>
+  <tr><td>Olvidé la contraseña</td><td>Otro Administrador puede cambiarla en Usuarios y permisos.</td></tr>
+  <tr><td>WhatsApp no adjunta el PDF</td><td>Haga clic en el cuadro de mensaje del chat y pulse Ctrl+V.</td></tr>
+</table>
+</div>
+
+<div class="sec">
+<h2>23. Teclas rápidas</h2>
+<table>
+  <tr><th>Tecla</th><th>Acción</th><th>Tecla</th><th>Acción</th></tr>
+  <tr><td><kbd>F1</kbd></td><td>Ventas</td><td><kbd>F7</kbd> / <kbd>F8</kbd></td><td>Entrada / salida de efectivo</td></tr>
+  <tr><td><kbd>F2</kbd></td><td>Clientes</td><td><kbd>F9</kbd></td><td>Verificador de precios</td></tr>
+  <tr><td><kbd>F3</kbd></td><td>Productos</td><td><kbd>F10</kbd></td><td>Buscar producto</td></tr>
+  <tr><td><kbd>F4</kbd></td><td>Inventario</td><td><kbd>F11</kbd></td><td>Mayoreo</td></tr>
+  <tr><td><kbd>F5</kbd></td><td>Corte de caja</td><td><kbd>F12</kbd></td><td>Cobrar</td></tr>
+  <tr><td><kbd>F6</kbd></td><td>Ticket nuevo</td><td><kbd>INS</kbd></td><td>Artículo varios</td></tr>
+  <tr><td><kbd>DEL</kbd></td><td>Borrar artículo</td><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Cambiar precio</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>R</kbd></td><td>Devoluciones</td><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Bloquear pantalla</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td>Ver completo / PDF</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></td><td>Pantalla completa</td></tr>
+  <tr><td colspan="4"><b>En Cobrar:</b> <kbd>F1</kbd> Efectivo · <kbd>F2</kbd> Tarjeta · <kbd>F3</kbd> Transferencia · <kbd>F4</kbd> Crédito · <kbd>F5</kbd> Mixto · <kbd>Enter</kbd> Cobrar · <kbd>Esc</kbd> Cancelar</td></tr>
+</table>
+
+<h2 style="margin-top:16px">24. Tecnologías utilizadas</h2>
+<table class="tec">
+  <tr><th>Tecnología</th><th>Para qué se usa</th></tr>
+  <tr><td>Python 3.12</td><td>Lenguaje en que está escrito todo el programa.</td></tr>
+  <tr><td>PySide6 6.12 (Qt for Python)</td><td>Ventanas, tablas, gráficos, impresión de tickets y PDF, portapapeles y estilos de la interfaz.</td></tr>
+  <tr><td>SQLite 3.49</td><td>Base de datos local (<code>pdv.db</code>), guardado por registro y modo WAL para no perder datos.</td></tr>
+  <tr><td>openpyxl 3.1</td><td>Excel con formato y gráficos: Facturador DGII, 606/607, contabilidad, reportes y KPIs.</td></tr>
+  <tr><td>PyInstaller 6.22</td><td>Convierte el programa en <code>Limoncito PDV.exe</code>, que no necesita Python instalado.</td></tr>
+  <tr><td>Inno Setup 6</td><td>Crea el instalador en español, con íconos, desinstalador y sin pedir administrador.</td></tr>
+  <tr><td>Windows Spooler (winspool, ESC/POS)</td><td>Envía la señal para abrir el cajón de dinero a través de la impresora de tickets.</td></tr>
+  <tr><td>PBKDF2 (hashlib)</td><td>Cifrado de las contraseñas de los usuarios.</td></tr>
+  <tr><td>EAN-13 y Code 128</td><td>Códigos de barras de las etiquetas, dibujados por el propio programa.</td></tr>
+  <tr><td>WhatsApp (wa.me)</td><td>Abre el chat del cliente con el mensaje escrito.</td></tr>
+  <tr><td>HTML y CSS</td><td>Diseño de tickets, cotizaciones, estados financieros y reportes en PDF.</td></tr>
+  <tr><td>PWA en GitHub Pages y puente (http.server de Python)</td><td>App del celular instalable (HTML, CSS y JavaScript, sin librerías) publicada en GitHub; el programa abre un puente solo en la PC que le da sus datos.</td></tr>
+  <tr><td>Tailscale</td><td>Red privada con HTTPS para usar el celular desde fuera del local sin abrir puertos del router.</td></tr>
+  <tr><td>BarcodeDetector y cámara del celular</td><td>Lectura de códigos de barras con la cámara en la app del celular.</td></tr>
+  <tr><td>qrcode 8.2</td><td>Código QR del enlace para abrir la app en el celular.</td></tr>
+  <tr><td>Íconos SVG y tipografía Segoe UI</td><td>Interfaz moderna con los colores de la marca, sombras y transiciones suaves.</td></tr>
+</table>
+<p><b>Arquitectura:</b> el programa está separado en dos capas. <code>core/</code> tiene las reglas de negocio y los cálculos (ventas, inventario, contabilidad, DGII), sin ventanas, y se prueba con <b>50 pruebas automáticas</b> (<code>python -m pruebas</code>). <code>ui/</code> tiene las pantallas, que solo muestran los datos y llaman a <code>core/</code>. Las pantallas y los menús se declaran en listas, así que agregar un módulo nuevo no obliga a cambiar los que ya existen: el sistema está hecho para crecer.</p>
+
+<h2 style="margin-top:22px">25. Autor</h2>
+<div class="caja ok" style="font-size:11pt">
+  <b>Juan Francisco Cruz Almonte</b><br>
+  Autor de Limoncito PDV, punto de venta de Ferretería El Limoncito SRL.<br>
+  Versión 1.0 · Diciembre de 2026 · República Dominicana
+</div>
+<p class="pie">Limoncito PDV · Guía de instalación y uso · © 2026 Juan Francisco Cruz Almonte</p>
+</div>
+
+<button class="arriba" type="button">↑ Contenido</button>
+<script>
+// Índice que lleva a cada capítulo (en el PDF quedan como enlaces). Sin cambiar el #: dentro de la app del celular
+// el botón Atrás debe cerrar el manual, no ir y venir entre capítulos.
+(function () {
+  var titulos = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
+  var h2 = titulos('h2'), h3 = titulos('h3');
+  var ir = function (el) { return function (e) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth' }); }; };
+  document.querySelectorAll('.indice li').forEach(function (li, i) {
+    var es = function (x) { return x.textContent.trim().indexOf((i + 1) + '. ') === 0; };
+    var h = h2.filter(es)[0] || h3.filter(es)[0];
+    if (!h) return;
+    h.id = 'cap' + (i + 1);
+    var a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.innerHTML = li.innerHTML;
+    a.addEventListener('click', ir(h));
+    li.innerHTML = '';
+    li.appendChild(a);
+  });
+  var ind = document.querySelector('.indice');
+  if (ind) document.querySelector('.arriba').addEventListener('click', ir(ind.parentNode));
+})();
+</script>
+</body>
+</html>
