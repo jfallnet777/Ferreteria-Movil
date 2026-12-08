@@ -434,7 +434,7 @@ function shell() {
     <header class="top"><button class="ic" id="mn" aria-label="Menú" aria-expanded="false">${icon('menu', 22)}</button>
     <h2 id="ttl"></h2><span class="dot" id="dot" title="Conexión con la PC"></span>
     <button class="ic" id="rf" aria-label="Actualizar">${icon('refresh', 20)}</button></header>
-    <main id="view"></main><div id="cb"></div>
+    <main id="view"></main><div id="cb"></div><aside class="side" id="side" aria-label="Menú"></aside>
     <nav class="tabs">${TABS.filter((t) => t.ok()).map((t) => `<button data-t="${t.k}">${icon(t.ic)}<span>${t.t}</span></button>`).join('')}</nav>`;
   $$('nav.tabs button').forEach((b) => b.addEventListener('click', () => { vib(10); go(b.dataset.t); }));
   $('#rf').addEventListener('click', () => { vib(10); go(S.tab, true); });
@@ -457,6 +457,27 @@ function go(tab, keepScroll) {
   if (!keepScroll) window.scrollTo(0, 0);
   VIEWS[tab](v);
   cartbar();
+  pintarLado();
+}
+
+// ---------- pantalla ancha (PC, tableta acostada) ----------
+// Con 1000 px o más: el menú queda fijo a la izquierda (el mismo MENU del ☰) y en Vender/Precios el ticket queda
+// fijo a la derecha, como en la caja. En el celular no cambia nada. El diseño lo hace app.css (@media min-width:1000px).
+function ancho() { return window.matchMedia('(min-width: 1000px)').matches; }
+window.matchMedia('(min-width: 1000px)').addEventListener('change', () => { if (S.me && $('#view')) { if (DRAWER) back(1); go(S.tab, true); } });
+function pintarLado() {
+  const sd = $('#side');
+  if (!sd) return;
+  if (!ancho()) { sd.innerHTML = ''; return; }
+  const u = S.me.user;
+  const isOn = (m) => (m.on ? m.on() : S.tab === m.k);
+  sd.innerHTML = `<div class="dh"><img src="logo-256.png" alt=""><div class="grow"><b class="ell" style="display:block">${esc(S.me.empresa.name)}</b>
+      <span class="sm ell" style="display:block;opacity:.85">${esc(u.name)} · ${esc(u.role)}</span></div></div>
+    <nav class="dn">${menuItems().map((m) => m.sec ? `<div class="ds">${esc(m.sec)}</div>` :
+      `<button class="di ${isOn(m) ? 'on' : ''} ${m.cls || ''}" data-k="${m.k}">${icon(m.ic, 20)}<span>${esc(m.t)}</span></button>`).join('')}</nav>
+    <div class="df sm">Limoncito PDV</div>`;
+  const by = Object.fromEntries(MENU.filter((m) => m.k).map((m) => [m.k, m]));
+  $$('.di', sd).forEach((b) => b.addEventListener('click', () => { vib(10); by[b.dataset.k].run(); }));
 }
 
 // ---------- menú lateral (☰): acceso a todos los módulos, se abre y se cierra ----------
@@ -534,7 +555,7 @@ function openDrawer() {
 // Deslizar desde el borde izquierdo abre el menú.
 (() => {
   let x0 = null, y0 = 0;
-  document.addEventListener('touchstart', (e) => { const t = e.touches[0]; x0 = (S.me && !LAYERS.length && t.clientX < 22) ? t.clientX : null; y0 = t.clientY; }, { passive: true });
+  document.addEventListener('touchstart', (e) => { const t = e.touches[0]; x0 = (S.me && !LAYERS.length && !ancho() && t.clientX < 22) ? t.clientX : null; y0 = t.clientY; }, { passive: true });
   document.addEventListener('touchmove', (e) => {
     if (x0 == null) return;
     const t = e.touches[0];
@@ -622,7 +643,7 @@ function searchBar(v, ph, onQuery, onScan) {
   const q = $('#q', v), qx = $('#qx', v);
   let t = 0;
   q.addEventListener('input', () => { qx.classList.toggle('hide', !q.value); clearTimeout(t); t = setTimeout(() => onQuery(q.value.trim()), 230); });
-  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(t); onQuery(q.value.trim(), true); q.blur(); } });
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(t); onQuery(q.value.trim(), true); if (!ancho()) q.blur(); } }); // en la PC sigue listo para el próximo código
   qx.addEventListener('click', () => { q.value = ''; qx.classList.add('hide'); onQuery(''); q.focus(); });
   $('#sc', v).addEventListener('click', onScan);
   return q;
@@ -642,13 +663,14 @@ async function vVender(v) {
     res.innerHTML = skel(3).replace(/height:140px/, 'height:64px');
     let r;
     try { r = await api('buscar', { q }); } catch (e) { fail(e); res.innerHTML = ''; return; }
-    if (enter && r.exact && r.items[0]) { addToCart(r.items[0], r.items[0].qty || 1); $('#q').value = ''; return load(''); }
+    if (enter && r.exact && r.items[0]) { addToCart(r.items[0], r.items[0].qty || 1); $('#q').value = ''; $('#qx').classList.add('hide'); return load(''); }
     res.innerHTML = (r.fixed ? `<div class="fixed">Mostrando resultados de «<b>${esc(r.fixed)}</b>»</div>` : '') +
       (q ? '' : '<div class="sec" style="margin-top:4px">Los más vendidos</div>') +
       (r.items.length ? `<div class="list">${r.items.map(prodRow).join('')}</div>` :
         `<div class="empty"><span class="big">🔍</span>No encontré «${esc(q)}».<br>Prueba con otra palabra o escanea el código.</div>`);
     wireProds(res, r.items);
   };
+  if (ancho()) setTimeout(() => { const q = $('#q', v); if (q && S.tab === 'vender' && !LAYERS.length) q.focus(); }, 0); // PC: escribir o pasar el lector sin tocar nada
   searchBar(v, 'Buscar producto o código…', load, () => scanner({ title: 'Escanea para vender', continuous: true, onCode: async (code, ui) => {
     const r = await api('buscar', { q: code });
     if (r.exact && r.items[0]) { const p = r.items[0]; addToCart(p, p.qty || 1, true); return { ok: true, text: `✓ ${p.name} · ${money(p.price)}` }; }
@@ -693,6 +715,18 @@ function cartbar(bump) {
   const cb = $('#cb');
   if (!cb) return;
   const n = S.cart.lines.length;
+  const lado = ancho() && (S.tab === 'vender' || S.tab === 'precios') && can('ventas');
+  document.body.classList.toggle('con-ticket', lado);
+  cb.className = lado ? 'ticket-lado' : '';
+  if (lado) { // PC: el ticket fijo a la derecha, siempre a la vista (el mismo de la hoja «Ticket»)
+    $('#view').classList.remove('cart-on');
+    cb.innerHTML = `<div class="tl-hd">${icon('receipt', 20)}<h3>Ticket</h3><span class="badge">${n}</span></div><div class="tl-bd"></div><div class="tl-ft"></div>`;
+    const bd = $('.tl-bd', cb), ft = $('.tl-ft', cb);
+    if (n) verCarrito({ bd, ft, close() {} });
+    else bd.innerHTML = '<div class="empty"><span class="big">🛒</span>El ticket está vacío.<br>Busca, escanea o pulsa <b>+</b> en un producto.</div>';
+    if (S.tab === 'vender') title('Vender', n ? `${n} en el ticket` : 'Busca o escanea');
+    return;
+  }
   const show = n && (S.tab === 'vender' || S.tab === 'precios') && can('ventas');
   $('#view').classList.toggle('cart-on', !!show);
   if (!show) { cb.innerHTML = ''; return; }
@@ -702,8 +736,9 @@ function cartbar(bump) {
   $('.cartbar', cb).addEventListener('click', verCarrito);
   if (S.tab === 'vender') title('Vender', `${n} en el ticket`);
 }
-function verCarrito() {
-  const L = sheet({ title: 'Ticket', foot: '<div></div>', full: true });
+// panel: {bd, ft} del ticket fijo de la pantalla ancha; sin panel, se abre en una hoja (celular).
+function verCarrito(panel) {
+  const L = panel && panel.bd ? panel : sheet({ title: 'Ticket', foot: '<div></div>', full: true });
   const paint = () => {
     const ls = S.cart.lines;
     if (!ls.length) { L.close(); cartbar(); return; }

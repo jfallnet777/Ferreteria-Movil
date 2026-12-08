@@ -1,7 +1,7 @@
 // Service worker de Limoncito PDV: guarda la app (no los datos) para que abra sin conexión y se pueda instalar.
 // Los datos vienen de la PC (api/...) o de la copia del celular (IndexedDB, local.js); nunca de esta caché.
 // Rutas relativas y todos los archivos sueltos (sin carpetas): se suben a GitHub Pages arrastrándolos.
-const CACHE = 'limoncito-v8';
+const CACHE = 'limoncito-v9';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'modulos.js', 'admin.js', 'extra.js', 'local.js', 'manifest.webmanifest', 'icon-192.png', 'logo-256.png'];
 
 // El manual de uso (manual.html y manual-*.png, los arma publicar_github.py) también se guarda, para leerlo sin
