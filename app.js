@@ -48,6 +48,17 @@ const IC = {
   book: '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2"/><path d="M20 19v3H6a2 2 0 0 1 0-4h14"/><path d="M9 7h7M9 11h5"/>',
   db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
+  cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  gauge: '<path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1.3"/>',
+  store: '<path d="M3 9 4.5 4h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 11v10h14V11"/><path d="M10 21v-5h4v5"/>',
+  wallet: '<path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6"/><path d="M17 13.5h.01"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',
 };
 const icon = (n, s = 24, w = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || ''}</svg>`;
 const PMC = { Efectivo: '#1e7a3c', Tarjeta: '#0d5bb5', Transferencia: '#7c4dff', 'Crédito': '#f28a1e' };
@@ -102,7 +113,7 @@ async function api(name, params = {}) {
   let r;
   try {
     if (!PC.url) throw new Error('sin dirección');
-    r = await pcFetch(pcBase(), name, params, name === 'copia' || name === 'sync' ? 45000 : 15000);
+    r = await pcFetch(pcBase(), name, params, name === 'copia' || name === 'sync' || /_(pdf|excel)$/.test(name) ? 45000 : 15000);
   } catch (e) {
     online(false);
     // sin la PC: lo que el celular puede hacer solo, lo hace con su copia (la venta se manda después)
@@ -111,7 +122,12 @@ async function api(name, params = {}) {
   }
   online(true);
   const ct = r.headers.get('Content-Type') || '';
-  if (r.ok && !ct.includes('json')) return r.blob();
+  if (r.ok && !ct.includes('json')) { // archivo: lleva el nombre que le puso la PC (b.nombre)
+    const b = await r.blob(), cd = r.headers.get('Content-Disposition') || '';
+    const m = /filename\*=UTF-8''([^;]+)/i.exec(cd) || /filename="([^"]+)"/i.exec(cd);
+    try { b.nombre = m ? decodeURIComponent(m[1]) : ''; } catch (e) { b.nombre = m ? m[1] : ''; }
+    return b;
+  }
   const j = await r.json().catch(() => ({ error: 'La PC respondió algo raro. Intenta de nuevo.' }));
   if (r.status === 401 && name !== 'login') { salir(true); throw new ApiError(j.error, 401, j); }
   if (!r.ok) throw new ApiError(j.error || 'Algo salió mal.', r.status, j);
@@ -732,6 +748,7 @@ function verCarrito() {
 }
 const cartLines = () => S.cart.lines.map((l) => ({ id: l.id, qty: l.qty, ws: S.cart.ws, price: l.pz }));
 function vaciar() { S.cart = { lines: [], client: null, ws: false }; saveCart(); cartbar(); }
+// src: el ticket vino de una cotización o pedido (modulos.js) y al cobrarlo queda facturado o entregado.
 
 async function aCaja() {
   const def = S.cart.client ? S.cart.client.name.split(' ').slice(0, 2).join(' ') : `📱 ${S.me.user.name.split(' ')[0]}`;
@@ -765,7 +782,7 @@ function elegirCliente(cb, soloCredito) {
 
 async function cobrar() {
   let tt;
-  try { tt = await api('totales', { lines: cartLines() }); } catch (e) { return fail(e); }
+  try { tt = await api('totales', { lines: cartLines(), src: S.cart.src || '' }); } catch (e) { return fail(e); }
   const T = tt.T;
   tt.lines.forEach((x, i) => { const l = S.cart.lines[i]; if (l && l.pz != null && Math.abs(x.price - l.pz) > .005) { l.pz = x.price; toast('Un precio quedaba por debajo del costo: subió al costo.', '', 3500); } });
   saveCart();
@@ -862,7 +879,7 @@ async function cobrar() {
     if (st.pm === 'Efectivo') pay.paid = num($('#paid', B).value) || T;
     if (st.pm === 'Crédito') pay.ab = num($('#ab', B).value);
     if (st.pm === 'Mixto') pay.pays = Object.fromEntries($$('[data-mx]', B).map((i) => [i.dataset.mx, num(i.value)]));
-    const body = { lines: cartLines(), pay, print: !!($('#prt', B) && $('#prt', B).checked), force: st.force, muid: st.muid };
+    const body = { lines: cartLines(), pay, print: !!($('#prt', B) && $('#prt', B).checked), force: st.force, muid: st.muid, src: S.cart.src || '' };
     if (st.ent) body.ent = { taken: $$('[data-tk]', B).map((i) => num(i.value)), addr: $('#addr', B).value, date2: $('#d2', B).value, note: $('#enote', B).value };
     ok.disabled = true; ok.innerHTML = '<div class="spin" style="width:22px;height:22px;border-color:rgba(255,255,255,.35);border-top-color:#fff"></div>';
     try {
@@ -936,7 +953,10 @@ async function verVenta(id) {
     <div class="row between sm"><span class="mu">Cliente</span><span>${esc(r.client || 'Público en general')}</span></div>
     <div class="row between sm"><span class="mu">Comprobante</span><span>${esc(r.ecf)}${r.rnc ? ' · ' + esc(r.rnc) : ''}</span></div>`,
   foot: `<div class="btns two"><button class="btn" id="pdf">${icon('share', 20)} PDF</button><button class="btn wa" id="wa">${icon('wa', 20)} WhatsApp</button></div>
-    ${S.me.printer ? `<button class="btn sm" id="pr" style="width:100%;margin-top:10px">${icon('print', 18)} Imprimir copia en la caja</button>` : ''}` });
+    ${S.me.printer ? `<button class="btn sm" id="pr" style="width:100%;margin-top:10px">${icon('print', 18)} Imprimir copia en la caja</button>` : ''}
+    ${S.mode === 'pc' && canAny('devolucion', 'cancelar') && !r.dev && r.status !== 'cancelada' ? `<button class="btn sm" id="dev" style="width:100%;margin-top:10px">${icon('undo', 18)} Devolución o cancelación</button>` : ''}` });
+  const dv = $('#dev', L.ft);
+  if (dv) dv.addEventListener('click', async () => { await L.close(); devolucion(id); });
   $('#pdf', L.ft).addEventListener('click', (e) => (S.mode === 'local' ? compartirTexto(r.wa, r.no) : compartirPDF(r, e.currentTarget)));
   $('#wa', L.ft).addEventListener('click', () => window.open(r.wa.url, '_blank'));
   const pr = $('#pr', L.ft);
@@ -979,12 +999,19 @@ async function verProducto(id) {
       <div><div class="t">Vendido (30 días)</div><div class="v">${qf(p.sold30)}</div></div>
       ${p.cost != null ? `<div><div class="t">Costo · margen</div><div class="v">${money(p.cost)}<span class="sm mu"> · ${p.margin}%</span></div></div>` : `<div><div class="t">ITBIS</div><div class="v">${p.tax === 'E' ? 'Exento' : p.tax + '%'}</div></div>`}
     </div>
+    ${S.mode === 'pc' && ((can('inventario') && p.inv) || can('productos')) ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0">${can('inventario') && p.inv ? `<button class="btn sm" id="ima">${icon('down', 18)} Agregar mercancía</button><button class="btn sm" id="iaj">${icon('edit', 18)} Ajustar</button>` : ''}
+      ${can('productos') ? `<button class="btn sm" id="iet">${icon('tag', 18)} Etiqueta</button>` : ''}</div>` : ''}
     ${p.moves.length ? `<div class="sec">Últimos movimientos</div><div class="moves">${p.moves.map((m) => `<div class="it"><div class="grow"><div class="tt sm">${esc(m.kind)} ${m.ref ? '· ' + esc(m.ref) : ''}</div>
       <div class="ss">${new Date(m.ts).toLocaleString('es-DO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div></div>
       <div class="rr"><div class="b num ${m.qty < 0 ? 'red' : 'green'}">${m.qty > 0 ? '+' : ''}${qf(m.qty)}</div><div class="ss">queda ${qf(m.after)}</div></div></div>`).join('')}</div>` : ''}`,
   foot: `<div class="btns ${can('ventas') && can('inventario') && p.inv ? 'two' : ''}" style="grid-template-columns:auto 1fr">
     ${can('inventario') && p.inv ? '<button class="btn" id="cnt">📋 Contar</button>' : ''}
-    ${can('ventas') ? `<button class="btn main" id="add">${icon('cart', 20)} Agregar al ticket</button>` : ''}</div>` });
+    ${can('ventas') ? `<button class="btn main" id="add">${icon('cart', 20)} Agregar al ticket</button>` : ''}</div>
+    ${can('productos') && S.mode === 'pc' ? `<button class="btn sm" id="edp" style="width:100%;margin-top:10px">${icon('edit', 18)} Modificar el producto</button>` : ''}` });
+  const re = async () => { await L.close(); verProducto(p.id); };
+  [['#ima', () => invAgregar(p.id, re)], ['#iaj', () => invAjustar(p.id, re)], ['#iet', () => verEtiquetas(p)]].forEach(([s, fn]) => { const b = $(s, L.bd); if (b) b.addEventListener('click', fn); });
+  const edp = $('#edp', L.ft);
+  if (edp) edp.addEventListener('click', async () => { await L.close(); editarProducto(p.id, () => verProducto(p.id)); });
   const add = $('#add', L.ft);
   if (add) add.addEventListener('click', async () => {
     let q = 1;
@@ -1060,18 +1087,8 @@ async function aOrdenes(ax) {
     <div class="row between"><b>${esc(o.party)}</b><b class="num">${money(o.total)}</b></div>
     <div class="ss" style="margin-top:4px">${esc(o.no)} · ${o.lines.length} producto(s) · llega el ${dmy(o.date2)}</div></button>`).join('') :
     '<div class="empty"><span class="big">📭</span>No hay órdenes de compra enviadas esperando mercancía.</div>';
-  const by = Object.fromEntries(r.items.map((o) => [o.id, o]));
-  $$('[data-o]', ax).forEach((b) => b.addEventListener('click', () => {
-    const o = by[b.dataset.o];
-    const L = sheet({ title: `Recibir ${o.no}`, sub: esc(o.party), body: `<div class="list" style="box-shadow:none;border:1px solid var(--line)">${o.lines.map((l) => `<div class="it">
-      <div class="grow tt">${esc(l.name)}</div><div class="rr b num">${qf(l.qty)} ${esc(l.unit)}</div></div>`).join('')}</div>
-      <p class="sm mu">Revisa que llegó todo. Al recibir, la mercancía entra al inventario y se actualiza el costo. La factura por pagar se registra en la PC (Cuentas por pagar).</p>`,
-    foot: `<button class="btn main" id="ok">${icon('down', 20)} Recibir todo en el inventario</button>` });
-    $('#ok', L.ft).addEventListener('click', async () => {
-      if (!await dialog({ title: `¿Recibir ${o.no}?`, text: 'La mercancía entra al inventario.', ok: 'Recibir' })) return;
-      try { const x = await api('recibir', { id: o.id }); vib([30, 50, 60]); beep(); toast(`Orden ${x.no} recibida.`, 'ok'); await L.close(); aOrdenes(ax); } catch (e) { fail(e); }
-    });
-  }));
+  // la orden se abre en su ficha (modulos.js): ahí se recibe, con la factura por pagar si se quiere
+  $$('[data-o]', ax).forEach((b) => b.addEventListener('click', () => verDoc(b.dataset.o, () => aOrdenes(ax))));
 }
 async function aBajos(ax) {
   let r;
@@ -1261,4 +1278,5 @@ async function scanner({ title: ttl, continuous = false, onCode }) {
 }
 
 const VIEWS = { inicio: vInicio, vender: vVender, precios: vPrecios, almacen: vAlmacen, mas: vMas };
-boot();
+// Arranca cuando ya cargaron todos los archivos (modulos.js agrega pantallas y filas al menú).
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);

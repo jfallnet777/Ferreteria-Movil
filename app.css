@@ -123,6 +123,15 @@ main.cart-on { padding-bottom: calc(var(--nav-h) + 96px + var(--safe-b)); }
 .bar.today i b { color: var(--blue); }
 .bar span { font-size: 11px; color: var(--mu); }
 @keyframes grow { from { transform: scaleY(0); } }
+/* barras con cualquier cantidad de columnas (reportes): se desliza de lado si no caben */
+.bars.free { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(20px, 1fr); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+/* píldoras sobre fondo claro (periodos, segmentos, fechas rápidas) */
+.pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 10px; scrollbar-width: none; }
+.pill { flex: none; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 13px; font-weight: 600;
+  color: var(--ink); white-space: nowrap; transition: all var(--t); display: inline-flex; align-items: center; gap: 6px; }
+.pill.on { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 2px 8px rgba(13, 91, 181, .25); }
+.pill i { width: 8px; height: 8px; border-radius: 4px; display: inline-block; }
+.k .chip:not(.up):not(.down) { background: #eef2f7; }
 .stack { display: flex; height: 12px; border-radius: 8px; overflow: hidden; background: var(--line); margin: 4px 0 10px; }
 .stack i { display: block; height: 100%; }
 .legend { display: grid; gap: 6px; }
@@ -319,3 +328,10 @@ nav.tabs .cnt { position: absolute; top: 2px; right: calc(50% - 22px); backgroun
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (min-width: 700px) { .sheet { bottom: 20px; border-radius: 22px; } .sheet.full { top: 20px; } }
+
+/* visor de documentos (extra.js): la hoja carta se achica al ancho del celular */
+.docv { overflow: hidden; background: #fff; border-radius: 10px; box-shadow: var(--sh); margin-bottom: 10px; }
+.docv iframe { border: 0; width: 780px; transform-origin: 0 0; display: block; background: #fff; }
+.docv.tk { display: flex; justify-content: center; padding: 10px 0; background: #eef1f5; }
+.docv.tk iframe { width: 300px; box-shadow: var(--sh); transition: width .2s; }
+.change.sm { font-size: 14px; gap: 10px; } .change.sm b { font-size: 16px; white-space: nowrap; }
