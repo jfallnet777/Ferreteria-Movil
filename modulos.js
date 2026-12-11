@@ -134,8 +134,7 @@ const F_CLIENTE = [
   { k: 'limit', t: 'Límite de crédito (0 = sin límite)', type: 'num' },
   { k: 'notes', t: 'Notas', type: 'area' },
 ];
-function verClientes() {
-  if (!soloPC()) return;
+function verClientes() { // también sin conexión: los clientes nuevos, cambios y abonos se mandan solos a la PC
   const L = sheet({ title: 'Clientes', full: true, body: `<div class="row" style="gap:8px;margin-bottom:12px"><input id="cq" type="search" placeholder="Nombre, RNC o teléfono" class="grow">
     ${can('clientes') ? `<button class="btn main sm" id="cn">${icon('plus', 18)} Nuevo</button>` : ''}</div>
     <div class="seg" style="margin-bottom:10px"><button data-f="" class="on">Todos</button><button data-f="1">Los que deben</button></div><div id="cl"></div>` });
@@ -160,7 +159,8 @@ function verClientes() {
 async function verCliente(id, done) {
   let c;
   try { c = (await api('cliente', { id })).item; } catch (e) { return fail(e); }
-  const tabs = [['mov', 'Cuenta'], ['hist', 'Historial'], ['docs', `Documentos (${c.docs.length})`]];
+  const debe = (c.cuentas || []).filter((x) => !x.pagado).length;
+  const tabs = [['tk', `Por ticket${debe ? ` (${debe})` : ''}`], ['mov', 'Movimientos']].concat(c.local ? [] : [['hist', 'Historial'], ['docs', `Documentos (${c.docs.length})`]]);
   const L = sheet({ title: c.name, sub: `${c.rnc ? 'RNC ' + esc(c.rnc) + ' · ' : ''}${c.seg ? esc(c.seg) : ''}`, full: true, body: `
     <div class="hero-k" style="padding:14px"><div class="lab">${c.bal < -0.004 ? 'Saldo a favor' : 'Debe'}</div><div class="val num" style="font-size:28px">${money(Math.abs(c.bal))}</div>
       <div class="chips">${c.limit ? `<span class="chip">Límite ${money(c.limit)}</span>` : ''}<span class="chip">${c.n} compra(s) · ${money(c.tot)}</span>
@@ -170,19 +170,25 @@ async function verCliente(id, done) {
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">${telBtn(c.phone)}${waBtn(c.wa_cobro, 'Recordar cobro')}${waBtn(c.wa_estado, 'Estado de cuenta')}
       ${can('cotizaciones') ? `<button class="btn sm" id="nq">${icon('file', 18)} Cotizar</button>` : ''}${can('pedidos') ? `<button class="btn sm" id="np">${icon('box', 18)} Pedido</button>` : ''}
       ${can('crm') ? `<button class="btn sm" id="nc">${icon('chat', 18)} Anotar contacto</button>` : ''}${can('clientes') ? `<button class="btn sm" id="ec">${icon('file', 18)} Estado de cuenta</button>` : ''}</div>
+    ${c.local ? '<div class="fixed">📴 Sin conexión: lo que hagas aquí (datos y abonos) se manda solo a la PC cuando vuelva la conexión.</div>' : ''}
     ${c.phone || c.addr || c.email || c.notes ? `<div class="card sm">${c.phone ? row('Teléfono', esc(c.phone)) : ''}${c.addr ? row('Dirección', esc(c.addr)) : ''}${c.email ? row('Correo', esc(c.email)) : ''}${c.notes ? `<div class="mu" style="margin-top:6px">${esc(c.notes)}</div>` : ''}</div>` : ''}
     <div class="seg">${tabs.map(([k, t], i) => `<button data-t="${k}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div><div id="tb"></div>` });
   const B = L.bd;
   const T = {
+    tk: () => (c.cuentas || []).length ? `<div class="list">${c.cuentas.map(cuentaItem).join('')}</div>` : '<div class="empty">No tiene ventas a crédito.</div>',
     mov: () => c.stmt.length ? `<div class="list">${c.stmt.map((r) => `<div class="it"><div class="grow"><div class="tt sm">${esc(r.txt)}</div><div class="ss">${fechaHora(r.ts)}</div></div>
       <div class="rr"><div class="b num ${r.a ? 'green' : 'amber'}">${r.a ? '−' + money(r.a) : '+' + money(r.c)}</div><div class="ss">saldo ${money(r.bal)}</div></div></div>`).join('')}</div>` : '<div class="empty">No tiene movimientos a crédito.</div>',
     hist: () => c.tl.length ? `<div class="list">${c.tl.map((e) => `<div class="it"><div class="av" style="font-size:16px">${esc(e.ic)}</div><div class="grow"><div class="tt sm">${esc(e.txt)}</div>
       <div class="ss">${fechaHora(e.ts)}</div></div>${e.amt != null ? `<div class="rr b num">${money(e.amt)}</div>` : ''}</div>`).join('')}</div>` : '<div class="empty">Sin historial.</div>',
     docs: () => c.docs.length ? `<div class="list">${c.docs.map(docRow).join('')}</div>` : '<div class="empty">No tiene cotizaciones ni pedidos abiertos.</div>',
   };
-  const show = (k) => { $$('[data-t]', B).forEach((b) => b.classList.toggle('on', b.dataset.t === k)); $('#tb', B).innerHTML = T[k](); $$('[data-doc]', B).forEach((b) => b.addEventListener('click', () => verDoc(b.dataset.doc, reload))); };
+  const show = (k) => {
+    $$('[data-t]', B).forEach((b) => b.classList.toggle('on', b.dataset.t === k)); $('#tb', B).innerHTML = T[k]();
+    $$('[data-doc]', B).forEach((b) => b.addEventListener('click', () => verDoc(b.dataset.doc, reload)));
+    $$('[data-cta]', B).forEach((b) => b.addEventListener('click', () => verCuentaTicket(c.cuentas.find((x) => x.id === b.dataset.cta), c.name)));
+  };
   $$('[data-t]', B).forEach((b) => b.addEventListener('click', () => show(b.dataset.t)));
-  show('mov');
+  show('tk');
   const reload = async () => { await L.close(); if (done) await done(); await verCliente(id, done); }; // en orden: la de abajo se refresca antes de volver a abrir esta
   const on = (s, fn) => { const b = $(s, B); if (b) b.addEventListener('click', fn); };
   on('#ab', () => abonar(c, reload));
@@ -192,6 +198,67 @@ async function verCliente(id, done) {
   on('#nc', () => anotarCRM({ id: c.id, name: c.name }, reload));
   on('#ec', () => verDocumento('estado_cliente', { id: c.id }));
 }
+// ---------- cuentas por cobrar (por ticket, como la lista a mano: fecha, cliente = fiado, abonó…, saldo) ----------
+const abonosTxt = (it) => it.abonos.map((a) => `Abonó ${money(a.amt)}${a.date ? ' el ' + dmy(a.date).slice(0, 5) : ''}`).join(' · ');
+function cuentaItem(it) {
+  return `<button class="it" data-cta="${esc(it.id)}"><div class="av" style="font-size:12px;${it.pagado ? 'background:var(--green-l);color:var(--green)' : ''}">${it.pagado ? '✓' : dmy(it.date).slice(0, 5)}</div>
+    <div class="grow"><div class="tt ell">${esc(it.client || 'Ticket ' + it.no)}</div>
+    <div class="ss">${it.client ? esc(it.no) + ' · ' : ''}${dmy(it.date)} · Fiado ${money(it.cargo)}${it.abonos.length ? ' · ' + abonosTxt(it) : ''}</div></div>
+    <div class="rr">${it.pagado ? '<span class="badge ok">Pagado</span>' : `<div class="b amber num">${money(it.saldo)}</div><div class="ss">saldo</div>`}</div></button>`;
+}
+function verCuentaTicket(it, cliente) {
+  if (!it) return;
+  const L = sheet({ title: `Ticket ${it.no}`, sub: `${esc(cliente || it.client || '')} · ${dmy(it.date)}`, body: `
+    <div class="kv" style="margin-bottom:12px"><div><div class="t">Fiado</div><div class="v num">${money(it.cargo)}</div></div>
+      <div><div class="t">Abonado</div><div class="v num green">${money(it.abonado)}</div></div>
+      <div><div class="t">${it.pagado ? 'Estado' : 'Saldo'}</div><div class="v num ${it.pagado ? 'green' : 'amber'}">${it.pagado ? 'Pagado' : money(it.saldo)}</div></div></div>
+    <div class="sec" style="margin-top:4px">Abonos</div>
+    ${it.abonos.length ? `<div class="list">${it.abonos.reduce((o, a) => { o.q = r2(o.q - a.amt); o.h += `<div class="it"><div class="grow"><div class="tt sm">${esc(a.txt)}</div><div class="ss">${a.date ? dmy(a.date) : ''}</div></div>
+      <div class="rr"><div class="b num green">−${money(a.amt)}</div><div class="ss">queda ${money(o.q)}</div></div></div>`; return o; }, { q: it.cargo, h: '' }).h}</div>` : '<div class="empty">Todavía no tiene abonos.</div>'}
+    <p class="sm mu">Los abonos del cliente se reparten del ticket más viejo al más nuevo.</p>`,
+    foot: `<div class="btns two"><button class="btn" id="vt">${icon('file', 20)} Ver</button><button class="btn main" id="pt">${icon('down', 20)} PDF</button></div>` });
+  $('#vt', L.ft).addEventListener('click', () => verDocumento('cxc_ticket', { id: it.id }));
+  $('#pt', L.ft).addEventListener('click', async () => { if (soloPC()) try { await pdfDe('cxc_ticket', { id: it.id }); } catch (e) { fail(e); } });
+}
+// Reporte del mes o del año: lo fiado, lo abonado y lo que falta, ticket por ticket. También sin conexión (con la copia).
+async function verCxC() {
+  const hoy0 = S.me.today || new Date().toISOString().slice(0, 10);
+  const st = { y: +hoy0.slice(0, 4), m: +hoy0.slice(5, 7), pend: false, anios: [+hoy0.slice(0, 4)] };
+  const L = sheet({ title: 'Cuentas por cobrar', full: true, body: '<div id="cx"></div>',
+    foot: `<div class="btns two"><button class="btn" id="cv">${icon('file', 20)} Ver reporte</button><button class="btn main" id="cp">${icon('down', 20)} PDF</button></div>` });
+  const box = $('#cx', L.bd);
+  const params = () => ({ y: st.y, m: st.m || 0, pend: st.pend });
+  const load = async () => {
+    box.innerHTML = loading();
+    let r;
+    try { r = await api('cxc', params()); } catch (e) { box.innerHTML = ''; return fail(e); }
+    st.anios = r.anios || st.anios;
+    const T = r.tot;
+    box.innerHTML = `
+      <div class="row" style="gap:8px;margin-bottom:8px"><select id="cy" style="width:auto">${st.anios.map((y) => `<option ${y === st.y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+        <label class="toggle grow" style="padding:0"><input type="checkbox" id="cd" ${st.pend ? 'checked' : ''}><span class="sw"></span><span class="sm">Solo los que deben</span></label></div>
+      <div class="pills"><button class="pill ${st.m ? '' : 'on'}" data-m="0">Todo el año</button>${MESES_C.map((nm, i) => `<button class="pill ${st.m === i + 1 ? 'on' : ''}" data-m="${i + 1}">${nm}</button>`).join('')}</div>
+      ${r.local ? '<div class="fixed">📴 Sin conexión: con los datos del celular (incluye lo que hiciste sin conexión).</div>' : ''}
+      <div class="hero-k" style="padding:14px"><div class="lab">Falta por cobrar · ${esc(r.titulo)}</div><div class="val num" style="font-size:28px">${money(T.saldo)}</div>
+        <div class="chips"><span class="chip">Fiado ${money(T.cargo)}</span><span class="chip">Abonado ${money(T.abonado)}</span><span class="chip">${T.n} ticket(s) · ${T.pagados} pagados</span></div></div>
+      <div class="change sm" style="background:#eef3fa;color:var(--blue)"><span>Abonos recibidos en el periodo</span><b class="num">${money(T.cobrado)}</b></div>
+      ${r.meses ? `<div class="card"><h3>Por mes</h3>${r.meses.filter((x) => x.n).map((x) => `<button class="row between sm" data-mm="${x.m}" style="width:100%;padding:7px 0;border-bottom:1px solid var(--line)">
+        <span class="b">${x.name}</span><span class="mu">${x.n} · fiado ${money(x.cargo)}</span><span class="b num ${x.saldo > 0.004 ? 'amber' : 'green'}">${money(x.saldo)}</span></button>`).join('') || '<div class="mu sm">Sin ventas a crédito este año.</div>'}</div>` : ''}
+      <div class="sec">Tickets</div>
+      ${r.items.length ? `<div class="list">${r.items.map(cuentaItem).join('')}</div>` : '<div class="empty"><span class="big">🧾</span>No hay ventas a crédito en este periodo.</div>'}`;
+    $('#cy', box).addEventListener('change', (e) => { st.y = +e.target.value; load(); });
+    $('#cd', box).addEventListener('change', (e) => { st.pend = e.target.checked; load(); });
+    $$('[data-m]', box).forEach((b) => b.addEventListener('click', () => { st.m = +b.dataset.m; load(); }));
+    $$('[data-mm]', box).forEach((b) => b.addEventListener('click', () => { st.m = +b.dataset.mm; load(); }));
+    $$('[data-cta]', box).forEach((b) => b.addEventListener('click', () => verCuentaTicket(r.items.find((x) => x.id === b.dataset.cta))));
+    const on = $('.pill.on', box); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+  };
+  $('#cv', L.ft).addEventListener('click', () => verDocumento('cxc', params()));
+  $('#cp', L.ft).addEventListener('click', async () => { if (soloPC()) try { await pdfDe('cxc', params()); } catch (e) { fail(e); } });
+  load();
+}
+const MESES_C = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
 function editarCliente(c, done, onDelete) {
   formSheet({ title: c ? 'Datos del cliente' : 'Nuevo cliente', F: F_CLIENTE, v: c || {},
     save: async (d) => { const r = await api('cliente_guardar', { ...d, id: c ? c.id : '' }); toast(`${r.name} guardado.`, 'ok'); setTimeout(() => done && done(r.id), 280); },
@@ -242,21 +309,21 @@ function docRow(o) {
     <div class="ss">${dmy(o.date)} · ${o.n} producto(s)${o.date2 ? ' · ' + DOCS[o.kind].d2.toLowerCase() + ' ' + dmy(o.date2) : ''}</div></div>
     <div class="rr"><div class="pr num">${money(o.total)}</div>${badge(o.status)}</div></button>`;
 }
-function verDocs(kind) {
-  if (!soloPC()) return;
+function verDocs(kind) { // las órdenes de compra también sin conexión (web/local.js); cotizaciones y pedidos con la PC
+  if (kind !== 'order_p' && !soloPC()) return;
   const K = DOCS[kind];
   const L = sheet({ title: K.t, full: true, body: `<div class="row" style="gap:8px;margin-bottom:12px"><input id="dq" type="search" placeholder="Número o nombre" class="grow">
     <button class="btn main sm" id="dn">${icon('plus', 18)} Nueva</button></div>
     <div class="seg" style="margin-bottom:10px"><button data-c="abiertos" class="on">Abiertas</button><button data-c="todos">Todas</button></div>
-    ${kind === 'order_p' ? `<button class="pick" id="sug" style="margin-bottom:10px">${icon('bulb', 20)}<span class="grow">Pedido sugerido: qué comprar según lo que se vende</span><span class="mu">›</span></button>` : ''}<div id="dl"></div>` });
+    ${kind === 'order_p' && S.mode === 'pc' ? `<button class="pick" id="sug" style="margin-bottom:10px">${icon('bulb', 20)}<span class="grow">Pedido sugerido: qué comprar según lo que se vende</span><span class="mu">›</span></button>` : ''}<div id="dl"></div>` });
   let cual = 'abiertos', t = 0;
   const load = async () => {
     const out = $('#dl', L.bd);
     out.innerHTML = loading();
     let r;
     try { r = await api('docs', { kind, cual, q: $('#dq', L.bd).value }); } catch (e) { return fail(e); }
-    out.innerHTML = r.items.length ? `<div class="change" style="margin-bottom:10px"><span>${r.items.length} documento(s)</span><b class="num">${money(r.total)}</b></div><div class="list">${r.items.map(docRow).join('')}</div>` :
-      `<div class="empty"><span class="big">📄</span>No hay ${K.t.toLowerCase()} ${cual === 'abiertos' ? 'abiertas' : ''}.</div>`;
+    out.innerHTML = (r.local ? '<div class="fixed">📴 Sin conexión: lo que hagas aquí se manda solo a la PC al volver.</div>' : '') + (r.items.length ? `<div class="change" style="margin-bottom:10px"><span>${r.items.length} documento(s)</span><b class="num">${money(r.total)}</b></div><div class="list">${r.items.map(docRow).join('')}</div>` :
+      `<div class="empty"><span class="big">📄</span>No hay ${K.t.toLowerCase()} ${cual === 'abiertos' ? 'abiertas' : ''}.</div>`);
     $$('[data-doc]', out).forEach((b) => b.addEventListener('click', () => verDoc(b.dataset.doc, load)));
   };
   $('#dq', L.bd).addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 220); });
@@ -281,13 +348,15 @@ async function verDoc(id, done) {
     ${row('Subtotal', money(o.sub))}${row('ITBIS', money(o.tax))}
     <div class="tot"><span class="mu">Total</span><b class="num">${money(o.total)}</b></div>
     ${o.note ? `<p class="sm"><b>Nota:</b> ${esc(o.note)}</p>` : ''}
-    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" id="dpdf">${icon('file', 18)} PDF</button>${telBtn(o.phone)}${waBtn(o.wa, 'Mandar por WhatsApp')}
+    ${o.local ? '<div class="fixed">📴 Sin conexión: los cambios se mandan solos a la PC al volver. El PDF sale con la PC.</div>' : ''}
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">${o.local ? '' : `<button class="btn sm" id="dpdf">${icon('file', 18)} PDF</button>`}${telBtn(o.phone)}${waBtn(o.wa, 'Mandar por WhatsApp')}
       ${acc.map((a) => `<button class="btn sm ${a.danger ? 'danger' : ''}" data-a="${a.k}">${esc(a.t)}</button>`).join('')}</div>`,
   foot: `<div class="btns">${venta ? `<div class="btns two"><button class="btn" id="caja">${icon('receipt', 20)} A la caja</button><button class="btn main" id="cob">${icon('cart', 20)} Cobrar aquí</button></div>` : ''}
     ${recibir ? `<button class="btn main" id="rec">${icon('down', 20)} Recibir mercancía</button>` : ''}
     ${o.editable ? `<button class="btn" id="ed">${icon('edit', 20)} Modificar</button>` : ''}</div>` });
   const reload = async () => { await L.close(); if (done) await done(); await verDoc(id, done); }; // en orden: la de abajo se refresca antes de volver a abrir esta
-  $('#dpdf', L.bd).addEventListener('click', () => verDocumento('documento', { id }));
+  const pdf = $('#dpdf', L.bd);
+  if (pdf) pdf.addEventListener('click', () => verDocumento('documento', { id }));
   $$('[data-a]', L.bd).forEach((b) => b.addEventListener('click', () => ocupado(b, async () => {
     const a = DOC_ACC.find((x) => x.k === b.dataset.a);
     if (a.danger && !await dialog({ title: `¿${a.t} ${o.no}?`, text: 'No se puede deshacer.', ok: a.t, danger: true })) return;
@@ -797,6 +866,7 @@ function verKpis() {
 const MODS = [
   { sec: 'Clientes y cobros' },
   { k: 'cli', t: 'Clientes', ss: 'Cuenta, abonos, historial y WhatsApp', ic: 'people', ok: () => canAny('clientes', 'crm'), run: verClientes },
+  { k: 'cxc', t: 'Cuentas por cobrar', ss: 'Lo fiado por mes y año, abonos y saldo (PDF)', ic: 'receipt', ok: () => can('clientes'), run: verCxC },
   { k: 'cot', t: 'Cotizaciones', ss: 'Cotizar, aceptar y cobrar', ic: 'file', ok: () => can('cotizaciones'), run: () => verDocs('quote') },
   { k: 'ped', t: 'Pedidos de clientes', ss: 'Apartar y avisar cuando esté listo', ic: 'box', ok: () => can('pedidos'), run: () => verDocs('order_c') },
   { k: 'crm', t: 'Seguimiento', ss: 'Llamadas y visitas pendientes', ic: 'chat', ok: () => can('crm'), run: verCRM },

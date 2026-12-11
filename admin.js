@@ -42,9 +42,8 @@ function pestanas(box, tabs, T, after, first) {
 // ---------- CONTABILIDAD ----------
 const RAZ_FMT = { x: (v) => `${(+v).toFixed(2)}×`, pct: (v) => `${(+v).toFixed(1)}%`, money: (v) => money(v), veces: (v) => `${(+v).toFixed(1)} veces`, days: (v) => `${Math.round(v)} días` };
 const SEM = { ok: ['#1e7a3c', 'Bien'], mid: ['#f2b01e', 'Regular'], bad: ['#b3261e', 'Atención'] };
-function verConta() {
-  if (!soloPC()) return;
-  const L = sheet({ title: 'Contabilidad', full: true, body: '<div id="cg"></div><div id="cx2"></div><div id="cc"></div>', foot: `<button class="btn main" id="ng">${icon('plus', 20)} Registrar gasto</button>` });
+function verConta() { // sin conexión: «Este mes» y «Este año» de la última conexión, y los gastos (se mandan al volver)
+  const L =sheet({ title: 'Contabilidad', full: true, body: '<div id="cg"></div><div id="cx2"></div><div id="cc"></div>', foot: `<button class="btn main" id="ng">${icon('plus', 20)} Registrar gasto</button>` });
   let r = null, tab = 'er', A = '', B = '';
   const T = {
     er: () => `<div class="card">${r.er.map((x) => x.k === 'head' ? `<div class="sm b" style="margin:10px 0 2px">${esc(x.t)}</div>`
@@ -73,7 +72,8 @@ function verConta() {
     out.innerHTML = skel(3);
     try { r = await api('conta', { a, b }); } catch (e) { return fail(e); }
     const k = r.k;
-    out.innerHTML = `<div class="hero-k" style="padding:14px"><div class="lab">${k.neta >= 0 ? 'Ganancia neta' : 'Pérdida neta'} · ${a === b ? dmy(a) : `${dmy(a)} al ${dmy(b)}`}</div>
+    out.innerHTML = `${r.local ? `<div class="fixed">📴 Sin conexión: cifras de la última conexión con la PC (${fechaHora(r.desde)})${r.cambiado ? ', con los gastos que registraste sin conexión' : ''}. Los gastos se mandan solos al volver.</div>` : ''}
+      <div class="hero-k" style="padding:14px"><div class="lab">${k.neta >= 0 ? 'Ganancia neta' : 'Pérdida neta'} · ${a === b ? dmy(a) : `${dmy(a)} al ${dmy(b)}`}</div>
         <div class="val num" style="font-size:30px">${money(k.neta)}</div><div class="chips"><span class="chip">Ventas netas ${money(k.ventas)}</span><span class="chip ${k.margen >= 0 ? 'up' : 'down'}">Margen ${pct(k.margen)}</span></div></div>
       <div class="kgrid"><div class="k"><div class="t">Ganancia bruta</div><div class="v num" style="font-size:17px">${money(k.gan)}</div></div>
         <div class="k"><div class="t">Gastos</div><div class="v num" style="font-size:17px">${money(k.gastos)}</div></div>

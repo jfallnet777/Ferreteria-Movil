@@ -100,24 +100,30 @@ async function ping(base, ms = 3500) {
 async function localApi(name, params) {
   try {
     const r = await LOCAL.call(name, params, S.luid);
-    if (name === 'vender') online(false); // la franja de arriba cuenta las ventas por mandar
+    if (LOCAL.cambia(name)) online(false); // la franja de arriba cuenta lo que falta por mandar
     return r;
   } catch (e) {
     if (e.status === 401) { salir(true); }
     throw new ApiError(e.message, e.status ?? 400, e.data);
   }
 }
+const LARGAS = /^(copia|sync|sync_ops|sync_clientes)$|_(pdf|excel)$/; // pueden tardar más (mucho dato o un archivo)
 const SIN_PC = 'Sin conexión con la PC. Revisa el internet (y Tailscale) y que el programa esté abierto en la caja.';
 async function api(name, params = {}) {
   if (S.mode === 'local' && name !== 'login') return localApi(name, params);
   let r;
   try {
     if (!PC.url) throw new Error('sin dirección');
-    r = await pcFetch(pcBase(), name, params, name === 'copia' || name === 'sync' || /_(pdf|excel)$/.test(name) ? 45000 : 15000);
+    if (navigator.onLine === false) throw new Error('sin internet'); // no esperar a que venza el tiempo
+    r = await pcFetch(pcBase(), name, params, LARGAS.test(name) ? 45000 : 8000);
   } catch (e) {
     online(false);
-    // sin la PC: lo que el celular puede hacer solo, lo hace con su copia (la venta se manda después)
-    if (S.me && S.luid && LOCAL.tieneUsuario(S.luid) && LOCAL.puede(name)) { aLocal(); return localApi(name, params); }
+    // sin la PC: pasa a trabajar con la copia del celular (vigilar() la busca cada 20 s), así los toques que siguen
+    // no vuelven a esperar a la PC. Lo que el celular puede hacer solo, lo hace (y se manda después).
+    if (S.me && S.luid && LOCAL.tieneUsuario(S.luid)) {
+      aLocal();
+      if (LOCAL.puede(name)) return localApi(name, params);
+    }
     throw new ApiError(SIN_PC, 0);
   }
   online(true);
@@ -140,7 +146,7 @@ function online(ok) {
   if (!b) return;
   b.classList.toggle('hide', ok && !loc);
   const i = LOCAL.info();
-  b.innerHTML = loc ? `📴 Sin la PC · datos del ${i ? fechaHora(i.ts) : '—'}${i && i.cola ? ` · <b>${i.cola} venta(s) por mandar</b>` : ''} ›` : 'Sin conexión con la PC';
+  b.innerHTML = loc ? `📴 Sin la PC · datos del ${i ? fechaHora(i.ts) : '—'}${i && i.cola ? ` · <b>${i.cola} venta(s) por mandar</b>` : ''}${i && i.colac ? ` · <b>${i.colac} cambio(s) por mandar</b>` : ''} ›` : 'Sin conexión con la PC';
 }
 const fechaHora = (ts) => new Date(+ts).toLocaleString('es-DO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -176,6 +182,14 @@ async function sincronizar(quiet, force) {
   if (S.mode !== 'pc' || S.syncing || !S.me) return;
   S.syncing = true;
   try {
+    // primero los cambios (clientes, abonos, gastos, órdenes de compra): las ventas fiadas pueden ser a un cliente creado sin conexión
+    const O = LOCAL.opsParaPC();
+    if (O.length) {
+      const r = await api('sync_ops', { dev: LOCAL.devName(), ops: O });
+      await LOCAL.quitarOps(r.hechas, r.mapa, r.errores);
+      if (r.hechas.length) toast(`Se pasaron a la PC ${r.hechas.length} cambio(s) hechos sin conexión.`, 'ok', 3800);
+      if (r.errores.length) toast(`La PC no aceptó ${r.errores.length} cambio(s): ${r.errores[0].error} (detalle en Datos del celular).`, 'err', 7000);
+    }
     const V = LOCAL.paraPC();
     if (V.length && can('ventas')) {
       const r = await api('sync', { dev: LOCAL.devName(), ventas: V });
@@ -184,7 +198,7 @@ async function sincronizar(quiet, force) {
       if (r.errores.length) toast(`${r.errores.length} venta(s) no se pudieron mandar: ${r.errores[0].error}`, 'err', 6000);
     }
     const i = LOCAL.info();
-    if (force || V.length || !i || i.src !== 'pc' || Date.now() - i.loaded > 5 * 60e3) await LOCAL.setBase(await api('copia'), 'pc');
+    if (force || V.length || O.length || !i || i.src !== 'pc' || Date.now() - i.loaded > 5 * 60e3) await LOCAL.setBase(await api('copia'), 'pc');
     if (!quiet) toast('Datos del celular al día.', 'ok');
   } catch (e) { if (!quiet) fail(e); } finally { S.syncing = false; online(S.mode === 'pc'); }
 }
@@ -272,7 +286,8 @@ async function boot() {
     if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.install = e; });
     window.addEventListener('hashchange', () => { if (/[#&]pc=/.test(location.hash)) return boot(); const t = location.hash.slice(1); if (S.me && t !== S.tab && TABS.some((x) => x.k === t && x.ok())) go(t); });
-    window.addEventListener('online', () => { if (S.mode === 'local' && PC.url) ping(pcBase()).then((ok) => ok && volverPC()); else online(true); });
+    window.addEventListener('offline', () => { if (S.me && S.mode !== 'local' && S.luid && LOCAL.tieneUsuario(S.luid)) aLocal(); }); // se fue el internet: sin esperar
+window.addEventListener('online', () => { if (S.mode === 'local' && PC.url) ping(pcBase()).then((ok) => ok && volverPC()); else online(true); });
     window.addEventListener('offline', () => online(false));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden || !S.me) return;
@@ -1200,8 +1215,8 @@ function instalar() {
 function datosCel() {
   const L = sheet({ title: 'Datos del celular', full: true, body: '<div id="dc"></div>' });
   const box = $('#dc', L.bd);
-  const paint = () => {
-    const i = LOCAL.info(), C = LOCAL.cola(), loc = S.mode === 'local';
+  const paint = async () => {
+    const i = LOCAL.info(), C = LOCAL.cola(), loc = S.mode === 'local', P = LOCAL.pendientes(), X = await LOCAL.rechazados();
     box.innerHTML = `
       <div class="card" style="display:flex;gap:12px;align-items:center"><div class="av" style="width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:${loc ? 'var(--orange-l)' : 'var(--green-l)'};font-size:20px">${loc ? '📴' : '🟢'}</div>
         <div class="grow"><b>${loc ? 'Trabajando sin la PC' : 'Conectado con la PC'}</b><div class="sm mu">${loc ? 'Vendes y consultas con la copia del celular.' : 'Todo va directo a la PC.'}</div>
@@ -1216,15 +1231,21 @@ function datosCel() {
         <div class="ss">${fechaHora(v.ts)} · ${esc(v.user)}</div></div><div class="rr b num">${money(v.total)}</div></div>`).join('')}</div>
         <div class="tot"><span class="mu">Total</span><b class="num">${money(i.total)}</b></div>` :
         '<div class="card mu">✅ Ninguna: todo lo vendido está en la PC.</div>'}
+      ${P.length ? `<div class="sec">Otros cambios por mandar a la PC</div><div class="list">${P.slice(0, 40).map((x) => `<div class="it"><div class="grow"><div class="tt sm">${esc(x.que)}</div>
+        <div class="ss">${fechaHora(x.ts)}${x.user ? ' · ' + esc(x.user) : ''}</div></div></div>`).join('')}</div>${P.length > 40 ? `<p class="sm mu">Y ${P.length - 40} más.</p>` : ''}
+        <p class="sm mu">Clientes, abonos, gastos y órdenes de compra hechos sin conexión. Se mandan antes que las ventas.</p>` : ''}
+      ${X.length ? `<div class="sec">La PC no los aceptó</div><div class="list">${X.slice(0, 15).map((x) => `<div class="it"><div class="grow"><div class="tt sm">${esc(x.que)}</div>
+        <div class="ss red">${esc(x.error)}</div><div class="ss">${fechaHora(x.ts)}</div></div></div>`).join('')}</div><p class="sm mu">Hazlos otra vez con la PC conectada si todavía hacen falta.</p>` : ''}
       <div class="btns" style="margin-top:14px">
-        ${!loc ? `<button class="btn main" id="dsync">${icon('refresh', 20)} ${C.length ? 'Mandar ventas y actualizar' : 'Actualizar la copia'}</button>` :
+        ${!loc ? `<button class="btn main" id="dsync">${icon('refresh', 20)} ${C.length || (i && i.colac) ? 'Mandar a la PC y actualizar' : 'Actualizar la copia'}</button>` :
           PC.url ? `<button class="btn main" id="dtry">${icon('refresh', 20)} Buscar la PC otra vez</button>` : ''}
-        ${C.length ? `<button class="btn" id="dexp">${icon('share', 20)} Exportar ventas por mandar (.json)</button>` : ''}
+        ${C.length || (i && i.colac) ? `<button class="btn" id="dexp">${icon('share', 20)} Exportar lo que falta por mandar (.json)</button>` : ''}
         <button class="btn" id="dres">${icon('db', 20)} Cargar un respaldo de la PC (.json)</button>
         <button class="btn" id="dpc">${icon('link', 20)} ${PC.url ? 'Cambiar la dirección de la PC' : 'Conectar con la PC'}</button>
       </div>
       <div class="field" style="margin-top:14px"><span>Nombre de este celular (sale en las ventas que manda)</span><input id="dname" value="${esc(LOCAL.devName())}"></div>
       <p class="sm mu">Sin conexión, el celular vende con su copia: baja la existencia y suma al saldo del cliente en el celular, y cada venta lleva su número (${esc('M' + LOCAL.dev())}-00001). Al volver la conexión se manda sola: la PC agrega solo lo nuevo, nunca duplica, y le da su número de ticket.
+        También puedes crear y cambiar clientes, registrar abonos, ver sus cuentas y las cuentas por cobrar, registrar gastos y ver la contabilidad del mes y del año (de la última conexión), y hacer, enviar y recibir órdenes de compra: todo se manda solo al volver.
         Sin conexión no se puede: mandar a la caja, imprimir, el PDF, entregas, órdenes ni conteos.</p>`;
     const on = (id, fn) => { const b = $(id, box); if (b) b.addEventListener('click', fn); };
     on('#dsync', async (e) => { e.currentTarget.disabled = true; await sincronizar(false, true); paint(); });

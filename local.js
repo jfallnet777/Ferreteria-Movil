@@ -66,7 +66,9 @@ const LOCAL = (() => {
   const err = (m, status = 400, data) => Object.assign(new Error(m), { status, data: data || {} });
 
   // ---------- datos ----------
-  let BASE = null, COLA = [], W = null, UNITS = {};
+  // COLAC: cambios de clientes hechos sin conexión (clientes nuevos o modificados y abonos), en orden. La PC los aplica
+  // una sola vez cada uno (opid) con core/combinar.agregar_clientes, antes que las ventas (que pueden ser fiadas a ellos).
+  let BASE = null, COLA = [], COLAC = [], W = null, UNITS = {};
 
   function dev() {
     let d = localStorage.getItem('dev');
@@ -96,7 +98,10 @@ const LOCAL = (() => {
     return {
       app: 'limoncito-movil', v: 1, ts, today: hoy(), _src: src || 'archivo', _loaded: Date.now(),
       cfg: { name: c.name || 'Ferretería El Limoncito SRL', rnc: c.rnc || '', tel: c.tel || '', addr: c.addr || '', foot: c.foot || '' },
-      products: D.products, clients: (D.clients || []).map((x) => ({ id: x.id, name: x.name, rnc: x.rnc, phone: x.phone, limit: x.limit })),
+      products: D.products, clients: (D.clients || []).map((x) => ({ id: x.id, name: x.name, rnc: x.rnc, phone: x.phone, addr: x.addr, email: x.email, limit: x.limit, notes: x.notes })),
+      cred: D.sales.filter((s) => s.status !== 'cancelada' && s.client_id && creditPart(s)).map((s) => ({ id: s.id, no: ticketNo(s), date: s.date, ts: s.ts, client_id: s.client_id, c: r2(creditPart(s)), dev: isDev(s) })),
+      pays: (D.pays || []).filter((p) => p.client_id).map((p) => ({ id: p.id, ts: p.ts, date: p.date, client_id: p.client_id, amount: n(p.amount), pm: p.pm, note: p.note })),
+      clops: ((D.cfg || {}).movil || {}).clops || [],
       users: (D.users || []).filter((u) => u.active !== false && u.pw), todos: null, units: null,
       pend: {}, ent: { n: 0, atrasadas: 0 }, oc: 0, bal, pop,
       muids: D.sales.filter((s) => s.muid).map((s) => s.muid),
@@ -111,15 +116,124 @@ const LOCAL = (() => {
       if (p && p.inv !== false) p.stock = r3(n(p.stock) - n(l.qty));
     }
     const cr = creditPart(v.doc) - (v.doc.pm === 'Crédito' ? n(v.doc.ab) : 0);
-    if (cr && v.doc.client_id) W.bal[v.doc.client_id] = r2((W.bal[v.doc.client_id] || 0) + cr);
+    if (cr && v.doc.client_id) {
+      W.bal[v.doc.client_id] = r2((W.bal[v.doc.client_id] || 0) + cr);
+      W.cred.push({ id: v.doc.id, no: v.mno, date: v.doc.date, ts: v.doc.ts, client_id: v.doc.client_id, c: r2(cr), dev: false, local: true });
+    }
     W.sales.unshift(v.doc);
   }
+  const CAMPOS_CLI = ['name', 'rnc', 'phone', 'addr', 'email', 'limit', 'notes'];
+  function aplicarOp(o) {
+    if (o.op === 'cliente') {
+      let c = W.clients.find((x) => x.id === o.id);
+      if (!c) { c = { id: o.id, name: '', rnc: '', phone: '', addr: '', email: '', limit: 0, notes: '', local: true }; W.clients.push(c); }
+      Object.assign(c, o.data);
+    } else if (o.op === 'abono') {
+      W.bal[o.client_id] = r2((W.bal[o.client_id] || 0) - n(o.amount));
+      W.pays.push({ id: o.opid, ts: o.ts, date: o.date, client_id: o.client_id, amount: n(o.amount), pm: o.pm, note: o.note, local: true });
+    } else if (o.op === 'api' && APLICA[o.name]) APLICA[o.name](o.p, o);
+  }
+
+  // ---------- contabilidad y órdenes de compra sin conexión ----------
+  // Lo hecho sin la PC va a COLAC como {op: 'api', name, p} (la acción de la API y sus datos): al volver, la PC la
+  // repite tal cual (core/api_movil.REPETIBLES). APLICA pone su efecto en la copia (W) para verlo enseguida.
+  const netoG = (g) => r2(n(g.total) - n(g.itbis));
+  const ocDe = (id) => (W.ocs || []).find((o) => o.id === id);
+  function ajustarConta(s, g, signo) { // un gasto entra (+1) o sale (−1) de las cifras de un periodo
+    const v = signo * netoG(g);
+    s.k.gastos = r2(s.k.gastos + v); s.k.neta = r2(s.k.neta - v);
+    const c = s.cats.find((x) => x.name === g.cat_name);
+    if (c) c.total = r2(c.total + v); else if (signo > 0) s.cats.push({ name: g.cat_name, total: r2(v) });
+    s.cats = s.cats.filter((x) => Math.abs(x.total) > 0.004).sort((a, b) => b.total - a.total);
+    s.n_gastos += signo; s.cambiado = true;
+  }
+  function quitarGasto(id) {
+    for (const s of W.conta) {
+      const i = s.gastos.findIndex((g) => g.id === id);
+      if (i >= 0) ajustarConta(s, s.gastos.splice(i, 1)[0], -1);
+    }
+  }
+  const APLICA = {
+    gasto_guardar(p) {
+      quitarGasto(p.id);
+      const c = ((W.conta[0] || { opciones: { cats: [] } }).opciones.cats.find((x) => x.k === p.cat) || { t: p.cat }).t.replace(/^\d+ · /, '');
+      const g = { id: p.id, date: p.date, cat: p.cat, cat_name: c, prov: p.prov || '', rnc: p.rnc || '', ncf: p.ncf || '', desc: p.desc || '',
+        total: r2(p.total), itbis: r2(p.itbis), pago: p.pago, local: true };
+      for (const s of W.conta) if (g.date >= s.a && g.date <= s.b) { s.gastos.unshift({ ...g }); ajustarConta(s, g, 1); }
+    },
+    gasto_borrar(p) { quitarGasto(p.id); },
+    doc_guardar(p, op) {
+      let o = ocDe(p.id);
+      if (!o) { o = { id: p.id, no: op.v.no, kind: 'order_p', status: 'Borrador', date: op.v.date, editable: true, sale_no: '', pname: '', ws: false, local: true }; W.ocs.unshift(o); }
+      Object.assign(o, op.v.doc);
+      W.oc = W.ocs.filter((x) => x.status === 'Enviada').length;
+    },
+    doc_estado(p) {
+      const o = ocDe(p.id);
+      if (!o) return;
+      if (p.accion === 'enviar') o.status = 'Enviada';
+      if (p.accion === 'cancelar') { o.status = 'Cancelada'; o.editable = false; }
+      W.oc = W.ocs.filter((x) => x.status === 'Enviada').length;
+    },
+    recibir(p, op) {
+      const o = ocDe(p.id);
+      if (!o) return;
+      o.status = 'Recibida'; o.editable = false;
+      for (const l of o.lines) {
+        const x = W._by[l.id];
+        if (!x) continue;
+        const s0 = Math.max(0, n(x.stock)), q = n(l.qty);
+        if (op.v.cost) x.cost = s0 + q > 0 && x.inv !== false ? r2((s0 * n(x.cost) + q * n(l.price)) / (s0 + q)) : l.price; // costo promedio, como la PC
+        if (x.inv !== false) x.stock = r3(n(x.stock) + q);
+      }
+      W.oc = W.ocs.filter((x) => x.status === 'Enviada').length;
+    },
+  };
+  // Los mismos datos que daría la PC para una orden (core/api_clientes.a_doc), con lo que tiene el celular.
+  function ocVista(p, can, antes) {
+    const s = (W.sups.items || []).find((x) => x.id === p.party_id);
+    if (!s) throw err('Elige el proveedor.');
+    const lines = [];
+    for (const it of p.lines || []) {
+      const x = W._by[it.id], q = r3(it.qty);
+      if (!x || q <= 0) continue;
+      const viejo = antes && antes.lines.find((l) => l.id === it.id);
+      const pr = r2(it.price != null && it.price !== '' && can('costos') ? it.price : viejo ? viejo.price : x.cost);
+      lines.push({ id: x.id, name: x.name, qty: q, unit: unitAbbr(x.unit), price: pr, list: pr, amt: r2(pr * q), tax: x.tax });
+    }
+    if (!lines.length) throw err('Agrega al menos un artículo.');
+    const total = r2(lines.reduce((a, l) => a + l.amt, 0)), tax = r2(lines.reduce((a, l) => a + l.amt - l.amt / (1 + rate(l.tax)), 0));
+    const d2 = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date2 || '')) ? p.date2 : (antes && antes.date2) || hoy();
+    return { party_id: s.id, party: s.name, phone: s.phone || '', date2: d2, note: String(p.note || '').trim().slice(0, 500), lines, n: lines.length, total, tax, sub: r2(total - tax) };
+  }
+  async function ponerOp(name, p, u, v) {
+    const o = { op: 'api', opid: uuid(), name, p, v: v || {}, ts: Date.now(), user: u.name };
+    COLAC.push(o); await kset('colac', COLAC); aplicarOp(o);
+    return o;
+  }
+  const QUE_OP = { cliente: 'Datos de un cliente', abono: 'Abono', gasto_guardar: 'Gasto', gasto_borrar: 'Eliminar un gasto', doc_guardar: 'Orden de compra',
+    doc_estado: 'Cambio de una orden de compra', recibir: 'Recibir una orden de compra' };
+  function describirOp(o) {
+    const k = o.op === 'api' ? o.name : o.op, p = o.p || {};
+    const extra = o.op === 'cliente' ? (o.data || {}).name : o.op === 'abono' ? money(o.amount) : k === 'gasto_guardar' ? money(p.total) : o.v && o.v.no ? o.v.no : '';
+    return `${QUE_OP[k] || k}${extra ? ' · ' + extra : ''}`;
+  }
+  const pendientes = () => COLAC.map((o) => ({ ts: o.ts, que: describirOp(o), user: o.user || '' }));
+  const rechazados = async () => (await kget('rechazados')) || [];
+  const SOLO_OC ='Sin conexión solo están las órdenes de compra. Las cotizaciones y los pedidos necesitan la PC.';
+  const ESTADOS_OC = { enviar: ['Borrador'], cancelar: ['Borrador', 'Enviada'] };
   function rehacer() {
     if (!BASE) { W = null; return; }
     W = clone(BASE);
     W.bal = W.bal || {};
     W.clients = W.clients || [];
+    W.cred = W.cred || [];
+    W.pays = W.pays || [];
+    W.conta = W.conta || [];
+    W.ocs = W.ocs || [];
+    W.sups = W.sups || { items: [], cats: [] };
     W._by = Object.fromEntries(W.products.map((p) => [p.id, p]));
+    for (const o of COLAC) aplicarOp(o);
     for (const v of COLA) aplicar(v);
   }
 
@@ -127,8 +241,9 @@ const LOCAL = (() => {
     try {
       BASE = (await kget('base')) || null;
       COLA = (await kget('cola')) || [];
+      COLAC = (await kget('colac')) || [];
       UNITS = (await kget('units')) || {};
-    } catch (e) { BASE = null; COLA = []; }
+    } catch (e) { BASE = null; COLA = []; COLAC = []; }
     rehacer();
   }
 
@@ -139,9 +254,12 @@ const LOCAL = (() => {
     const ya = new Set(b.muids || []);
     const antes = COLA.length;
     COLA = COLA.filter((v) => !ya.has(v.muid));
+    const yaC = new Set(b.clops || []);
+    COLAC = COLAC.filter((o) => !yaC.has(o.opid));
     BASE = b;
     await kset('base', BASE);
     await kset('cola', COLA);
+    await kset('colac', COLAC);
     rehacer();
     return { productos: BASE.products.length, clientes: BASE.clients.length, confirmadas: antes - COLA.length };
   }
@@ -151,13 +269,29 @@ const LOCAL = (() => {
     await kset('cola', COLA);
     rehacer();
   }
+  // Lo que ya entró a la PC sale de la cola. mapa: {id de lo nuevo del celular: id en la PC} (las ventas y los
+  // cambios que quedan pasan a usar el de la PC). errores: lo que la PC no aceptó (sus reglas no cambian al reintentar):
+  // sale de la cola y queda en «rechazados» con el motivo, para verlo en Datos del celular.
+  async function quitarOps(opids, mapa = {}, errores = []) {
+    const q = new Set(opids), mal = new Map(errores.filter((e) => e.opid).map((e) => [e.opid, e.error]));
+    const fuera = COLAC.filter((o) => mal.has(o.opid)).map((o) => ({ ts: o.ts, que: describirOp(o), error: mal.get(o.opid) }));
+    COLAC = COLAC.filter((o) => !q.has(o.opid) && !mal.has(o.opid));
+    if (fuera.length) await kset('rechazados', fuera.concat((await kget('rechazados')) || []).slice(0, 50));
+    const m = (id) => mapa[id] || id;
+    for (const o of COLAC) { if (o.id) o.id = m(o.id); if (o.client_id) o.client_id = m(o.client_id); if (o.p && o.p.id) o.p.id = m(o.p.id); }
+    for (const v of COLA) { if (v.pay) v.pay.client_id = m(v.pay.client_id || ''); v.doc.client_id = m(v.doc.client_id || ''); }
+    await kset('colac', COLAC);
+    await kset('cola', COLA);
+    rehacer();
+  }
 
   const info = () => (BASE ? { src: BASE._src, ts: BASE.ts, loaded: BASE._loaded, productos: BASE.products.length, clientes: (BASE.clients || []).length, cola: COLA.length,
-    total: r2(COLA.reduce((a, v) => a + n(v.doc.total), 0)) } : null);
+    colac: COLAC.length, total: r2(COLA.reduce((a, v) => a + n(v.doc.total), 0)) } : null);
   const cola = () => COLA.map((v) => ({ muid: v.muid, mno: v.mno, ts: v.ts, total: v.doc.total, client: v.doc.rname || (cliente(v.doc.client_id) || {}).name || '', user: v.user }));
   const paraPC = () => COLA.map(({ doc, ...v }) => v); // lo que se manda: sin el documento armado (la PC lo arma otra vez)
+  const opsParaPC = () => clone(COLAC);
   function exportar() {
-    return new Blob([JSON.stringify({ app: 'limoncito-movil-ventas', v: 1, dev: devName(), exportado: new Date().toISOString(), ventas: paraPC() }, null, 1)],
+    return new Blob([JSON.stringify({ app: 'limoncito-movil-ventas', v: 2, dev: devName(), exportado: new Date().toISOString(), clientes: opsParaPC(), ventas: paraPC() }, null, 1)],
       { type: 'application/json' });
   }
 
@@ -256,8 +390,107 @@ const LOCAL = (() => {
     return { pays: Object.entries(a).map(([m, v]) => ({ pm: m, amt: m === 'Efectivo' ? r2(v - ch) : v })).filter((p) => p.amt > 0), ch };
   }
 
+  // ---------- clientes y cuentas por cobrar (las mismas reglas que core/cxc.py) ----------
+  const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  // Cada venta a crédito es una cuenta; los abonos (y devoluciones) se reparten del ticket más viejo al más nuevo.
+  function cuentasDe(cid) {
+    const C = W.cred.filter((x) => x.client_id === cid && !x.dev && x.c > 0)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.ts - b.ts)
+      .map((x) => ({ id: x.id, no: x.no, date: x.date, ts: x.ts, client_id: cid, cargo: r2(x.c), abonos: [], abonado: 0, saldo: r2(x.c) }));
+    const A = W.cred.filter((x) => x.client_id === cid && x.dev).map((x) => ({ date: x.date, ts: x.ts, amt: r2(-x.c), txt: `Devolución ${x.no}` }))
+      .concat(W.pays.filter((p) => p.client_id === cid).map((p) => ({ date: p.date, ts: p.ts, amt: r2(p.amount), txt: `Abono${p.pm ? ` (${p.pm})` : ''}${p.note ? ' · ' + p.note : ''}` })))
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.ts - b.ts);
+    let favor = 0;
+    for (const a of A) {
+      let resto = a.amt;
+      for (const it of C) {
+        if (resto <= 0.004) break;
+        if (it.saldo <= 0.004) continue;
+        const x = r2(Math.min(resto, it.saldo));
+        it.abonos.push({ date: a.date, amt: x, txt: a.txt });
+        it.abonado = r2(it.abonado + x); it.saldo = r2(it.saldo - x); resto = r2(resto - x);
+      }
+      favor = r2(favor + Math.max(0, resto));
+    }
+    for (const it of C) it.pagado = it.saldo <= 0.004;
+    return { items: C, favor };
+  }
+  function estadoDe(cid) {
+    const rows = W.cred.filter((x) => x.client_id === cid).map((x) => (x.dev ? { ts: x.ts, txt: `Devolución ${x.no}`, c: 0, a: r2(-x.c) } : { ts: x.ts, txt: `Venta a crédito ${x.no}`, c: r2(x.c), a: 0 }))
+      .concat(W.pays.filter((p) => p.client_id === cid).map((p) => ({ ts: p.ts, txt: `Abono${p.note ? ' · ' + p.note : ''} (${p.pm})`, c: 0, a: r2(p.amount) })))
+      .sort((a, b) => a.ts - b.ts);
+    let b = 0;
+    for (const r of rows) { b += r.c - r.a; r.bal = r2(b); }
+    return rows;
+  }
+  const cuentaRow = (it) => ({ id: it.id, no: it.no, date: it.date, cargo: it.cargo, abonado: it.abonado, saldo: it.saldo, pagado: it.pagado, abonos: it.abonos });
+  const pocosDatos = () => !BASE || !BASE.cred; // copia vieja (antes de las cuentas por cobrar): pide conectar
+  function sinPC(o) { return Object.assign(o, { local: true }); }
+
   // ---------- acciones sin la PC ----------
   const A = {
+    cliente(p) {
+      const c = cliente(p.id);
+      if (!c) throw err('No encontré ese cliente.', 404);
+      if (pocosDatos()) throw err('Conecta el celular una vez con la PC para tener las cuentas de los clientes sin conexión.', 503);
+      const bal = r2(W.bal[c.id] || 0), I = cuentasDe(c.id).items;
+      const S = W.sales.filter((s) => s.client_id === c.id && s.status !== 'cancelada' && !isDev(s));
+      const nom = String(c.name || '').split(' ')[0];
+      const txt = `Hola ${nom}, le compartimos su estado de cuenta al ${dmy(hoy())}.\nSaldo pendiente: ${money(bal)}\n\n${W.cfg.name}${W.cfg.tel ? '\nTel. ' + W.cfg.tel : ''}`;
+      const tel = String(c.phone || '').replace(/\D/g, ''), ph = tel.length === 10 && /^(809|829|849)/.test(tel) ? '1' + tel : tel;
+      const link = (t) => ({ phone: ph, text: t, url: `https://wa.me/${ph}?text=${encodeURIComponent(t)}` });
+      return sinPC({ item: { id: c.id, name: c.name || '', rnc: c.rnc || '', phone: c.phone || '', addr: c.addr || '', email: c.email || '', limit: n(c.limit),
+        notes: c.notes || '', bal, n: S.length, tot: r2(S.reduce((a, s) => a + n(s.total), 0)), last: S.length ? S[0].date : '', seg: '', next: '',
+        stmt: estadoDe(c.id).slice(-60).reverse(), tl: [], docs: [],
+        cuentas: I.filter((x) => !x.pagado).concat(I.filter((x) => x.pagado).reverse().slice(0, 30)).map(cuentaRow),
+        wa_estado: link(txt), wa_cobro: bal > 0.004 ? link(`Hola ${nom}, le recordamos que tiene un saldo pendiente de ${money(bal)}. ¡Gracias!`) : null, can_del: false } });
+    },
+    async cliente_guardar(p, u) {
+      const nuevo = !p.id;
+      const c = nuevo ? null : cliente(p.id);
+      if (!nuevo && !c) throw err('No encontré ese cliente.', 404);
+      const name = String(p.name || '').trim().slice(0, 120);
+      if (!name) throw err('Escribe el nombre.');
+      const id = nuevo ? 'mc:' + uuid() : c.id;
+      if (W.clients.some((x) => String(x.name).toLowerCase() === name.toLowerCase() && x.id !== id)) throw err('Ya hay un cliente con ese nombre.');
+      const rnc = String(p.rnc || '').replace(/\D/g, '');
+      if (rnc && ![9, 11].includes(rnc.length)) throw err('El RNC lleva 9 dígitos y la cédula 11.');
+      const data = { name, rnc, phone: String(p.phone || '').trim().slice(0, 40), addr: String(p.addr || '').trim().slice(0, 200),
+        email: String(p.email || '').trim().slice(0, 120), limit: r2(Math.max(0, n(p.limit))), notes: String(p.notes || '').trim().slice(0, 500) };
+      const o = { op: 'cliente', opid: uuid(), id, data, ts: Date.now(), user: me(u.id).user.name };
+      COLAC.push(o); await kset('colac', COLAC); aplicarOp(o);
+      return sinPC({ id, name });
+    },
+    async abonar(p, u) {
+      const c = cliente(p.client_id);
+      if (!c) throw err('No encontré ese cliente.', 404);
+      const a = r2(p.amount);
+      if (a <= 0) throw err('Escribe la cantidad.');
+      const pm = p.pm || 'Efectivo';
+      if (!PM.includes(pm) || pm === 'Crédito') throw err('Forma de pago no válida.');
+      const b = r2(W.bal[c.id] || 0);
+      if (a > b + 0.004 && !p.force) throw err(`El abono es mayor que el saldo (${money(b)}). ¿Registrar de todos modos (saldo a favor)?`, 409, { confirm: true });
+      const o = { op: 'abono', opid: uuid(), client_id: c.id, amount: a, pm, note: String(p.note || '').trim().slice(0, 200), ts: Date.now(), date: hoy(), user: me(u.id).user.name };
+      COLAC.push(o); await kset('colac', COLAC); aplicarOp(o);
+      return sinPC({ bal: r2(W.bal[c.id] || 0), printed: '', name: `${c.name} · ${money(a)}` });
+    },
+    cxc(p) {
+      if (pocosDatos()) throw err('Conecta el celular una vez con la PC para ver las cuentas por cobrar sin conexión.', 503);
+      const y = Math.trunc(n(p.y)) || +hoy().slice(0, 4), m = Math.trunc(n(p.m));
+      const a = m ? `${y}-${String(m).padStart(2, '0')}-01` : `${y}-01-01`, b = m ? `${y}-${String(m).padStart(2, '0')}-31` : `${y}-12-31`;
+      const nombres = Object.fromEntries(W.clients.map((c) => [c.id, c.name]));
+      const items = [];
+      for (const cid of new Set(W.cred.map((x) => x.client_id))) {
+        for (const it of cuentasDe(cid).items) if (it.date >= a && it.date <= b && (!p.pend || !it.pagado)) items.push(Object.assign(cuentaRow(it), { client: nombres[cid] || 'Cliente borrado', client_id: cid, ts: it.ts }));
+      }
+      items.sort((x, z) => String(x.date).localeCompare(String(z.date)) || x.ts - z.ts);
+      const sum = (I, k) => r2(I.reduce((s, i) => s + i[k], 0));
+      const tot = { n: items.length, clientes: new Set(items.map((i) => i.client_id)).size, cargo: sum(items, 'cargo'), abonado: sum(items, 'abonado'), saldo: sum(items, 'saldo'),
+        pagados: items.filter((i) => i.pagado).length, cobrado: r2(W.pays.filter((x) => x.date >= a && x.date <= b).reduce((s, x) => s + n(x.amount), 0)) };
+      const anios = [...new Set([+hoy().slice(0, 4)].concat(W.cred.map((x) => +String(x.date).slice(0, 4)).filter((x) => x > 1999)))].sort((x, z) => z - x);
+      return sinPC({ titulo: m ? `${MESES[m - 1]} ${y}` : `Año ${y}`, y, m: m || null, tot, anios, items,
+        meses: m ? null : MESES.map((nm, i) => { const I = items.filter((x) => +x.date.slice(5, 7) === i + 1); return { m: i + 1, name: nm, n: I.length, cargo: sum(I, 'cargo'), abonado: sum(I, 'abonado'), saldo: sum(I, 'saldo') }; }) });
+    },
     me: (p, u) => me(u.id),
     buscar(p, u, can) {
       const q = String(p.q || '').trim();
@@ -371,14 +604,98 @@ const LOCAL = (() => {
       Object.assign(r, { sub: n(s.sub), tax: n(s.tax), desc: n(s.desc), change: n(s.change), paid: n(s.paid), wa: wa(s), ecf: (ECF.find((e) => e.k === (Math.trunc(n(s.ecf)) || 32)) || {}).t || '', rnc: s.rnc || '' });
       return { item: r };
     },
+    // --- contabilidad: cifras del mes y del año de la última conexión + los gastos hechos sin conexión ---
+    conta(p) {
+      const s = W.conta.find((x) => x.a === p.a && x.b === p.b);
+      if (!s) throw err(W.conta.length ? 'Sin conexión solo están «Este mes» y «Este año» (de la última vez que se conectó con la PC).' : 'Conecta el celular una vez con la PC para tener la contabilidad sin conexión.', 503);
+      return sinPC({ ...clone(s), desde: BASE.ts });
+    },
+    async gasto_guardar(p, u, can) {
+      const s0 = W.conta[0];
+      if (!s0) throw err('Conecta el celular una vez con la PC para registrar gastos sin conexión.', 503);
+      const total = r2(p.total), itbis = r2(p.itbis);
+      if (total <= 0) throw err('Escribe el total del gasto.');
+      if (itbis < 0 || itbis > total) throw err('El ITBIS no puede ser mayor que el total.');
+      if (!s0.opciones.cats.some((c) => c.k === p.cat)) throw err('Elige la categoría del gasto.');
+      if (!s0.opciones.pagos.includes(p.pago)) throw err('Elige la forma de pago.');
+      if (p.pago === 'Efectivo de la caja' && !can('caja')) throw err('Para sacar efectivo de la caja hace falta el permiso de entradas y salidas de caja.', 403);
+      const d = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? p.date : hoy();
+      const q = { id: p.id || 'mg:' + uuid(), date: d, cat: p.cat, prov: String(p.prov || '').trim().slice(0, 200), rnc: String(p.rnc || '').trim().slice(0, 20),
+        ncf: String(p.ncf || '').trim().slice(0, 20), desc: String(p.desc || '').trim().slice(0, 200), total, itbis, pago: p.pago };
+      await ponerOp('gasto_guardar', q, u);
+      return sinPC({ id: q.id, name: `${(s0.opciones.cats.find((c) => c.k === q.cat) || {}).t || 'Gasto'} por ${money(total)}` });
+    },
+    async gasto_borrar(p, u, can) {
+      const g = W.conta.flatMap((s) => s.gastos).find((x) => x.id === p.id);
+      if (!g) throw err('No encontré ese gasto.', 404);
+      if (g.pago === 'Efectivo de la caja' && !can('caja')) throw err('Ese gasto salió de la caja: para borrarlo hace falta el permiso de entradas y salidas de caja.', 403);
+      await ponerOp('gasto_borrar', { id: g.id }, u);
+      return sinPC({ name: `${g.cat_name} por ${money(g.total)}` });
+    },
+    // --- órdenes de compra (las cotizaciones y pedidos de clientes siguen en vivo con la PC) ---
+    proveedores(p) {
+      const q = norm(p.q);
+      return sinPC({ items: W.sups.items.filter((s) => !q || norm(`${s.name} ${s.phone}`).includes(q)).map((s) => ({ ...s, saldo: 0, compras: 0, score: null, stars: '', last: '' })),
+        cats: W.sups.cats, saldo: 0 });
+    },
+    docs(p) {
+      if (p.kind !== 'order_p') throw err(SOLO_OC, 503);
+      const q = String(p.q || '').trim().toLowerCase(), todos = p.cual === 'todos';
+      let out = W.ocs.filter((o) => (todos || ['Borrador', 'Enviada'].includes(o.status)) && (!q || `${o.no} ${o.party}`.toLowerCase().includes(q)));
+      out = todos ? out.sort((a, b) => String(b.no).localeCompare(String(a.no))) : out.sort((a, b) => String(a.date2).localeCompare(String(b.date2)) || String(a.no).localeCompare(String(b.no)));
+      return sinPC({ items: out.slice(0, 300).map((o) => ({ id: o.id, no: o.no, kind: o.kind, party: o.party, date: o.date, date2: o.date2, total: o.total, status: o.status, n: o.n, sale_no: '' })),
+        total: r2(out.filter((o) => o.status !== 'Cancelada').reduce((a, o) => a + n(o.total), 0)), st: ['Borrador', 'Enviada', 'Recibida', 'Cancelada'] });
+    },
+    ordenes() { // Almacén › Recibir compras: las enviadas que esperan mercancía
+      return sinPC({ items: W.ocs.filter((o) => o.status === 'Enviada').sort((a, b) => String(a.date2).localeCompare(String(b.date2)))
+        .map((o) => ({ id: o.id, no: o.no, party: o.party, date: o.date, date2: o.date2, total: o.total, lines: o.lines.map((l) => ({ name: l.name, qty: l.qty, unit: l.unit })) })) });
+    },
+    doc(p) {
+      const o = ocDe(p.id);
+      if (!o) throw err('Sin conexión solo están las órdenes de compra que trajo la copia.', 404);
+      return sinPC({ item: clone(o) });
+    },
+    async doc_guardar(p, u, can) {
+      const antes = p.id ? ocDe(p.id) : null;
+      if (p.id && !antes) throw err('No encontré esa orden de compra.', 404);
+      if (!antes && p.kind !== 'order_p') throw err(SOLO_OC, 503);
+      if (antes && !antes.editable) throw err(`Esa orden ya está ${antes.status.toLowerCase()}: no se puede cambiar.`);
+      const doc = ocVista(p, can, antes);
+      const id = p.id || 'mo:' + uuid();
+      const no = antes ? antes.no : `OC-M${String(W.ocs.filter((o) => String(o.id).startsWith('mo:')).length + 1).padStart(3, '0')}`;
+      await ponerOp('doc_guardar', { ...p, id, kind: 'order_p' }, u, { doc, no, date: hoy() });
+      return sinPC({ id, no, total: doc.total });
+    },
+    async doc_estado(p, u) {
+      const o = ocDe(p.id);
+      if (!o) throw err(SOLO_OC, 503);
+      if (!ESTADOS_OC[p.accion]) throw err('Acción no válida para ese documento.');
+      if (!ESTADOS_OC[p.accion].includes(o.status)) throw err(`Ese documento está ${o.status.toLowerCase()}.`);
+      await ponerOp('doc_estado', { id: o.id, accion: p.accion }, u);
+      return sinPC({ status: o.status, no: o.no });
+    },
+    async recibir(p, u, can) {
+      const o = ocDe(p.id);
+      if (!o) throw err('No encontré esa orden de compra.', 404);
+      if (['Recibida', 'Cancelada'].includes(o.status)) throw err(`Esa orden ya está ${o.status.toLowerCase()}.`);
+      const cost = can('costos') ? p.cost !== false : true;
+      await ponerOp('recibir', { id: o.id, cost, bill: !!p.bill, ncf: String(p.ncf || '').trim().slice(0, 19), due: p.due || '' }, u, { cost });
+      return sinPC({ no: o.no, bill: !!p.bill });
+    },
     bajos(p, u, can) {
-      const low = W.products.filter((x) => x.inv !== false && n(x.stock) <= n(x.min))
+      const low =W.products.filter((x) => x.inv !== false && n(x.stock) <= n(x.min))
         .sort((a, b) => (n(a.stock) - n(a.min)) - (n(b.stock) - n(b.min)) || String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()));
       return { items: low.slice(0, 300).map((x) => prod(x, false, can)) };
     },
   };
   const PERM = { clientes: ['ventas', 'clientes'], totales: ['ventas'], vender: ['ventas'], inicio: ['reportes'], ventas: ['reportes', 'corte'],
-    venta: ['reportes', 'corte', 'ventas'], bajos: ['inventario', 'productos', 'ordenes'] };
+    venta: ['reportes', 'corte', 'ventas'], bajos: ['inventario', 'productos', 'ordenes'],
+    cliente: ['clientes', 'crm', 'ventas'], cliente_guardar: ['clientes'], abonar: ['clientes'], cxc: ['clientes'],
+    conta: ['contabilidad'], gasto_guardar: ['contabilidad'], gasto_borrar: ['contabilidad'], proveedores: ['srm', 'ordenes', 'cxp'],
+    docs: ['ordenes'], doc: ['ordenes'], ordenes: ['ordenes'], doc_guardar: ['ordenes'], doc_estado: ['ordenes'], recibir: ['ordenes'] };
+
+  // acciones sin conexión que dejan algo por mandar a la PC (la franja de arriba lo cuenta)
+  const CAMBIAN = new Set(['vender', 'cliente_guardar', 'abonar', 'gasto_guardar', 'gasto_borrar', 'doc_guardar', 'doc_estado', 'recibir']);
 
   async function call(name, p, uid) {
     if (!W) throw err('Este celular no tiene datos todavía.', 0);
@@ -391,6 +708,6 @@ const LOCAL = (() => {
     return A[name](p || {}, u, can);
   }
 
-  return { ready, has: () => !!W, uuid, tieneUsuario: (uid) => !!(W && userBy('id', uid)), puede: (name) => !!A[name], setBase, quitar, info, cola, paraPC, exportar, login, me, call, dev, devName, SOLO_PC,
+  return { ready, has: () => !!W, uuid, tieneUsuario: (uid) => !!(W && userBy('id', uid)), puede: (name) => !!A[name], cambia: (name) => CAMBIAN.has(name), setBase, quitar, quitarOps, pendientes, rechazados, info, cola, paraPC, opsParaPC, exportar, login, me, call, dev, devName, SOLO_PC,
     leerArchivo: async (file) => JSON.parse((await file.text()).replace(/^﻿/, '')) };
 })();
